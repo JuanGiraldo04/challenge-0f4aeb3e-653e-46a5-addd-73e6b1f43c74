@@ -132,6 +132,35 @@ El proyecto esta listo para trabajar cuando este comando corre sin errores:
 flutter pub get && flutter analyze
 ```
 
+## Como ejecutarlo
+
+La app consume la API pública de DummyJSON (`https://dummyjson.com`), por lo que no necesita backend propio. Para medir rendimiento hay que correrla en profile y en un dispositivo físico, no en debug ni en emulador:
+
+```bash
+flutter pub get
+flutter run --profile
+```
+
+DevTools se abre con la URL que imprime la terminal. Las mediciones de abajo se hicieron en un Android físico, en profile y con los trackers de widgets desactivados (inflan los tiempos). Para el arranque se usó `--trace-startup`.
+
+## Resultados
+
+Cada cambio salió de una medición en DevTools. Lo que no se pudo medir en el dispositivo se indica.
+
+| Area | Problema | Cambio | Antes | Despues |
+|---|---|---|---|---|
+| Inicio | `SharedPreferences.getInstance()` con `await` en `main` | Se resuelve de forma perezosa, fuera del primer frame | `timeAfterFrameworkInit` 180 ms | 32 ms |
+| Scroll | Imágenes decodificándose al entrar en pantalla (`cacheExtent` de 5 px), spinner animado y fades largos en cada card | `cacheExtent` de 800, placeholder estático, fades de 120 ms | 5 frames rojos de Raster (21 a 37 ms) en scroll rápido | Sin frames rojos |
+| Transicion | Fade y slide de pantalla completa en Android | `ZoomPageTransitionsBuilder` | Frames rojos de Raster al entrar y al volver (hasta 96 ms) | Mejoró, sin cifras registradas |
+| Red | La lista descargaba todos los campos y las cards la imagen completa | `select` en la consulta y thumbnails en la lista | Lista 30,6 KB, imagen 38 a 63 KB | Lista 10,7 KB, thumbnail 7 a 10 KB (medido con curl) |
+| CPU | Una excepción por card en cada build y rebuild de todas las cards al cambiar el carrito | `indexWhere` y `Selector` por producto | Sin medición propia | Sin medición propia |
+| Energia | `Timer` periódico del monitor con métricas simuladas | Solo corre en debug | Despertaba cada segundo | No corre en profile ni release |
+
+Memoria: no se encontró fuga. El heap de Dart se mantuvo en unos 10 MB sin tendencia creciente en la ventana medida, con 20 productos cargados.
+
+## Pendiente
+
+- El primer frame sigue con un Raster alto (entre 57 y 153 ms según la corrida). Es el calentamiento del motor, no código de la app.
 ---
 
 *Reto generado automaticamente por Challenge Generator - Pragma*
