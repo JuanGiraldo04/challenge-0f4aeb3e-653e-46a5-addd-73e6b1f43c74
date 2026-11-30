@@ -1,5 +1,3 @@
-package retail_app.presentation.viewmodels;
-
 import 'package:flutter/foundation.dart';
 import 'package:retail_app/domain/entities/cart_item.dart';
 import 'package:retail_app/domain/repositories/cart_repository.dart';
@@ -27,26 +25,28 @@ class CartViewModel extends ChangeNotifier {
   String? _errorMessage;
 
   CartLoadingState get loadingState => _loadingState;
-  
+
   List<CartItem> get items => _items;
-  
+
   String? get errorMessage => _errorMessage;
-  
+
   bool get isLoading => _loadingState == CartLoadingState.loading;
-  
+
   bool get isEmpty => _items.isEmpty;
 
   int get totalItems => _items.fold(0, (sum, item) => sum + item.quantity);
 
   double get totalPrice {
     final stopwatch = Stopwatch()..start();
-    final total = _items.fold(0.0, (sum, item) => sum + (item.price * item.quantity));
+    final total =
+        _items.fold(0.0, (sum, item) => sum + (item.price * item.quantity));
     stopwatch.stop();
-    
+
     if (stopwatch.elapsed > PerformanceConstants.maxFrameBuildTime) {
-      _performanceMonitor.recordWidgetBuildTime('CartViewModel_totalPrice', stopwatch.elapsed);
+      _performanceMonitor.recordWidgetBuildTime(
+          'CartViewModel_totalPrice', stopwatch.elapsed);
     }
-    
+
     return total;
   }
 
@@ -54,36 +54,37 @@ class CartViewModel extends ChangeNotifier {
 
   Future<void> loadCart() async {
     if (_loadingState == CartLoadingState.loading) return;
-    
+
     _loadingState = CartLoadingState.loading;
     _errorMessage = null;
     notifyListeners();
 
     final stopwatch = Stopwatch()..start();
-    
+
     try {
       _items = await _cartRepository.getCartItems();
       stopwatch.stop();
-      
+
       _performanceMonitor.recordNetworkLatency(stopwatch.elapsed);
-      
+
       _loadingState = CartLoadingState.loaded;
     } catch (e) {
       stopwatch.stop();
       _errorMessage = 'Error al cargar el carrito: ${e.toString()}';
       _loadingState = CartLoadingState.error;
     }
-    
+
     notifyListeners();
   }
 
-  Future<bool> addToCart(String productId, String productName, double price, {int quantity = 1}) async {
+  Future<bool> addToCart(String productId, String productName, double price,
+      {int quantity = 1}) async {
     _loadingState = CartLoadingState.loading;
     _errorMessage = null;
     notifyListeners();
 
     final stopwatch = Stopwatch()..start();
-    
+
     try {
       await _addToCartUseCase.execute(
         productId: productId,
@@ -91,12 +92,13 @@ class CartViewModel extends ChangeNotifier {
         price: price,
         quantity: quantity,
       );
-      
+
       stopwatch.stop();
       _performanceMonitor.recordNetworkLatency(stopwatch.elapsed);
-      
-      final existingIndex = _items.indexWhere((item) => item.productId == productId);
-      
+
+      final existingIndex =
+          _items.indexWhere((item) => item.productId == productId);
+
       if (existingIndex != -1) {
         final existing = _items[existingIndex];
         _items[existingIndex] = CartItem(
@@ -115,7 +117,7 @@ class CartViewModel extends ChangeNotifier {
           imageUrl: '',
         ));
       }
-      
+
       _loadingState = CartLoadingState.loaded;
       notifyListeners();
       return true;
@@ -134,15 +136,15 @@ class CartViewModel extends ChangeNotifier {
     notifyListeners();
 
     final stopwatch = Stopwatch()..start();
-    
+
     try {
       await _cartRepository.removeFromCart(productId);
-      
+
       stopwatch.stop();
       _performanceMonitor.recordNetworkLatency(stopwatch.elapsed);
-      
+
       _items.removeWhere((item) => item.productId == productId);
-      
+
       _loadingState = CartLoadingState.loaded;
       notifyListeners();
       return true;
@@ -164,12 +166,12 @@ class CartViewModel extends ChangeNotifier {
     if (index == -1) return false;
 
     final stopwatch = Stopwatch()..start();
-    
+
     try {
       await _cartRepository.updateQuantity(productId, quantity);
-      
+
       stopwatch.stop();
-      
+
       final current = _items[index];
       _items[index] = CartItem(
         productId: current.productId,
@@ -178,7 +180,7 @@ class CartViewModel extends ChangeNotifier {
         quantity: quantity,
         imageUrl: current.imageUrl,
       );
-      
+
       notifyListeners();
       return true;
     } catch (e) {
@@ -195,15 +197,15 @@ class CartViewModel extends ChangeNotifier {
     notifyListeners();
 
     final stopwatch = Stopwatch()..start();
-    
+
     try {
       await _cartRepository.clearCart();
-      
+
       stopwatch.stop();
       _performanceMonitor.recordNetworkLatency(stopwatch.elapsed);
-      
+
       _items.clear();
-      
+
       _loadingState = CartLoadingState.loaded;
       notifyListeners();
       return true;
@@ -217,11 +219,8 @@ class CartViewModel extends ChangeNotifier {
   }
 
   int getQuantityForProduct(String productId) {
-    try {
-      return _items.firstWhere((item) => item.productId == productId).quantity;
-    } catch (_) {
-      return 0;
-    }
+    final index = _items.indexWhere((item) => item.productId == productId);
+    return index == -1 ? 0 : _items[index].quantity;
   }
 
   bool isInCart(String productId) {

@@ -1,20 +1,15 @@
-package retail_app.presentation.widgets;
-
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
 import 'package:retail_app/domain/entities/product.dart';
-import 'package:retail_app/domain/entities/cart_item.dart';
 import 'package:retail_app/presentation/viewmodels/cart_viewmodel.dart';
 import 'package:retail_app/core/constants/app_constants.dart';
-import 'package:retail_app/core/utils/performance_monitor.dart';
 
 class ProductCard extends StatelessWidget {
   final Product product;
   final VoidCallback? onTap;
   final bool showAddToCartButton;
   final bool compact;
-  final PerformanceMonitor? performanceMonitor;
 
   const ProductCard({
     super.key,
@@ -22,59 +17,136 @@ class ProductCard extends StatelessWidget {
     this.onTap,
     this.showAddToCartButton = true,
     this.compact = false,
-    this.performanceMonitor,
   });
 
   @override
   Widget build(BuildContext context) {
-    final stopwatch = Stopwatch()..start();
-    
-    final card = _buildCard(context);
-    
-    stopwatch.stop();
-    performanceMonitor?.recordWidgetBuildTime('ProductCard_${product.id}', stopwatch.elapsed);
-    
-    return card;
-  }
-
-  Widget _buildCard(BuildContext context) {
     if (compact) {
-      return _buildCompactCard(context);
+      return _CompactProductCard(
+        product: product,
+        onTap: onTap,
+        showAddToCartButton: showAddToCartButton,
+      );
     }
-    return _buildFullCard(context);
+    return _FullProductCard(
+      product: product,
+      onTap: onTap,
+      showAddToCartButton: showAddToCartButton,
+    );
   }
+}
 
-  Widget _buildFullCard(BuildContext context) {
-    final theme = Theme.of(context);
-    
+String formatCategory(String raw) {
+  if (raw.isEmpty) return raw;
+  final text = raw.replaceAll('-', ' ');
+  return text[0].toUpperCase() + text.substring(1);
+}
+
+const _cardShape = RoundedRectangleBorder(
+  borderRadius: BorderRadius.all(Radius.circular(UiConstants.cardRadius)),
+  side: BorderSide(color: UiConstants.borderColor),
+);
+
+class _FullProductCard extends StatelessWidget {
+  final Product product;
+  final VoidCallback? onTap;
+  final bool showAddToCartButton;
+
+  const _FullProductCard({
+    required this.product,
+    required this.onTap,
+    required this.showAddToCartButton,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Card(
-      elevation: compact ? 1 : UiConstants.defaultElevation,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(UiConstants.defaultBorderRadius),
-      ),
+      elevation: 0,
+      color: UiConstants.surfaceColor,
+      surfaceTintColor: Colors.transparent,
+      margin: const EdgeInsets.only(bottom: 14),
+      shape: _cardShape,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
             AspectRatio(
               aspectRatio: 1.2,
-              child: _buildImage(theme),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _ProductImage(imageUrl: product.imageUrl),
+                  Positioned(
+                    left: 12,
+                    top: 12,
+                    child: ProductPill(
+                      label: formatCategory(product.category),
+                      background: UiConstants.overlayPillColor,
+                      foreground: UiConstants.onSurfaceColor,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(UiConstants.defaultPadding * 0.75),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildName(theme),
-                    const SizedBox(height: 4),
-                    _buildCategory(theme),
-                    const Spacer(),
-                    _buildPriceRow(theme, context),
-                  ],
-                ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    product.name,
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      height: 1.25,
+                      color: UiConstants.onSurfaceColor,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.star_rounded,
+                        size: 18,
+                        color: UiConstants.ratingColor,
+                      ),
+                      const SizedBox(width: 2),
+                      Text(
+                        product.rating.toStringAsFixed(1),
+                        style: textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: UiConstants.onSurfaceColor,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      _StockLabel(stock: product.stock),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Text(
+                        '\$${product.price.toStringAsFixed(2)}',
+                        style: textTheme.titleLarge?.copyWith(
+                          color: UiConstants.primaryColor,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.4,
+                        ),
+                      ),
+                      if (showAddToCartButton)
+                        _AddToCartButton(product: product),
+                    ],
+                  ),
+                ],
               ),
             ),
           ],
@@ -82,37 +154,55 @@ class ProductCard extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _buildCompactCard(BuildContext context) {
-    final theme = Theme.of(context);
-    
+class _CompactProductCard extends StatelessWidget {
+  final Product product;
+  final VoidCallback? onTap;
+  final bool showAddToCartButton;
+
+  const _CompactProductCard({
+    required this.product,
+    required this.onTap,
+    required this.showAddToCartButton,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Card(
-      elevation: 1,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(UiConstants.defaultBorderRadius * 0.75),
-      ),
+      elevation: 0,
+      color: UiConstants.surfaceColor,
+      surfaceTintColor: Colors.transparent,
+      margin: const EdgeInsets.only(bottom: 10),
+      shape: _cardShape,
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(UiConstants.defaultBorderRadius * 0.75),
         child: SizedBox(
-          height: 80,
+          height: 88,
           child: Row(
             children: [
               SizedBox(
-                width: 80,
-                child: _buildImage(theme),
+                width: 88,
+                child: _ProductImage(imageUrl: product.imageUrl),
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.all(UiConstants.defaultPadding * 0.5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
                         product.name,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
+                        style: textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: UiConstants.onSurfaceColor,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -120,144 +210,166 @@ class ProductCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         '\$${product.price.toStringAsFixed(2)}',
-                        style: theme.textTheme.bodySmall?.copyWith(
+                        style: textTheme.bodyMedium?.copyWith(
                           color: UiConstants.primaryColor,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-              if (showAddToCartButton) _buildAddToCartButton(context, compact: true),
+              if (showAddToCartButton)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: _AddToCartButton(product: product, compact: true),
+                ),
             ],
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildImage(ThemeData theme) {
-    return CachedNetworkImage(
-      imageUrl: product.imageUrl,
-      fit: UiConstants.defaultImageBoxFit,
-      filterQuality: PerformanceConstants.defaultImageFilterQuality,
-      memCacheWidth: PerformanceConstants.minImageCacheWidth.toInt(),
-      memCacheHeight: PerformanceConstants.minImageCacheHeight.toInt(),
-      placeholder: (context, url) => Container(
-        color: PerformanceConstants.placeholderColor.withValues(alpha: PerformanceConstants.placeholderOpacity),
-        child: const Center(
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
+class ProductPill extends StatelessWidget {
+  final String label;
+  final Color background;
+  final Color foreground;
+
+  const ProductPill({
+    super.key,
+    required this.label,
+    required this.background,
+    required this.foreground,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: const BorderRadius.all(Radius.circular(999)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: foreground,
           ),
         ),
       ),
-      errorWidget: (context, url, error) => Container(
-        color: PerformanceConstants.placeholderColor.withValues(alpha: PerformanceConstants.placeholderOpacity),
-        child: Icon(
-          Icons.broken_image_outlined,
-          size: UiConstants.defaultIconSize,
-          color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-        ),
-      ),
     );
   }
+}
 
-  Widget _buildName(ThemeData theme) {
+class _StockLabel extends StatelessWidget {
+  final int stock;
+
+  const _StockLabel({required this.stock});
+
+  @override
+  Widget build(BuildContext context) {
+    if (stock > 50) return const SizedBox.shrink();
+
+    final soldOut = stock <= 0;
     return Text(
-      product.name,
-      style: theme.textTheme.titleSmall?.copyWith(
+      soldOut ? 'Agotado' : 'Pocos disponibles',
+      style: TextStyle(
+        fontSize: 12,
         fontWeight: FontWeight.w600,
+        color: soldOut ? UiConstants.errorColor : UiConstants.warningColor,
       ),
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
     );
   }
+}
 
-  Widget _buildCategory(ThemeData theme) {
-    return Text(
-      product.category,
-      style: theme.textTheme.bodySmall?.copyWith(
-        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
-  }
+// Placeholder estático y fades cortos: un spinner por imagen mantiene un ticker
+// activo y los fades por defecto (500/1000 ms) pintan dos capas durante el scroll.
+class _ProductImage extends StatelessWidget {
+  final String imageUrl;
 
-  Widget _buildPriceRow(ThemeData theme, BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '\$${product.price.toStringAsFixed(2)}',
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: UiConstants.primaryColor,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            if (product.stock > 0)
-              Row(
-                children: [
-                  Icon(
-                    Icons.star,
-                    size: 14,
-                    color: Colors.amber[700],
-                  ),
-                  const SizedBox(width: 2),
-                  Text(
-                    product.rating.toStringAsFixed(1),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ],
-              ),
-          ],
+  const _ProductImage({required this.imageUrl});
+
+  static const Color _placeholderColor = UiConstants.placeholderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return CachedNetworkImage(
+      imageUrl: imageUrl,
+      fit: PerformanceConstants.defaultImageBoxFit,
+      filterQuality: PerformanceConstants.defaultImageFilterQuality,
+      memCacheWidth: PerformanceConstants.minImageCacheWidth.toInt(),
+      memCacheHeight: PerformanceConstants.minImageCacheHeight.toInt(),
+      fadeInDuration: const Duration(milliseconds: 120),
+      fadeOutDuration: Duration.zero,
+      placeholder: (context, url) => const ColoredBox(color: _placeholderColor),
+      errorWidget: (context, url, error) => const ColoredBox(
+        color: _placeholderColor,
+        child: Icon(
+          Icons.image_not_supported_outlined,
+          size: UiConstants.defaultIconSize,
+          color: UiConstants.mutedColor,
         ),
-        if (showAddToCartButton) _buildAddToCartButton(context),
-      ],
+      ),
     );
   }
+}
 
-  Widget _buildAddToCartButton(BuildContext context, {bool compact = false}) {
-    return Consumer<CartViewModel>(
-      builder: (context, cartViewModel, child) {
-        final inCart = cartViewModel.isInCart(product.id);
-        final quantity = cartViewModel.getQuantityForProduct(product.id);
-        
+// Selector por producto: un cambio en el carrito reconstruye solo la card afectada.
+class _AddToCartButton extends StatelessWidget {
+  final Product product;
+  final bool compact;
+
+  const _AddToCartButton({required this.product, this.compact = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Selector<CartViewModel, int>(
+      selector: (_, cart) => cart.getQuantityForProduct(product.id),
+      builder: (context, quantity, _) {
+        final cartViewModel = context.read<CartViewModel>();
+        final inCart = quantity > 0;
+
         if (inCart && !compact) {
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: UiConstants.primaryColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(16),
+          return DecoratedBox(
+            decoration: const BoxDecoration(
+              color: UiConstants.primarySoft,
+              borderRadius: BorderRadius.all(Radius.circular(999)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
-                  icon: const Icon(Icons.remove, size: 16),
+                  icon: const Icon(Icons.remove_rounded, size: 18),
+                  color: UiConstants.primaryColor,
                   onPressed: () async {
                     if (quantity > 1) {
-                      await cartViewModel.updateQuantity(product.id, quantity - 1);
+                      await cartViewModel.updateQuantity(
+                          product.id, quantity - 1);
                     } else {
                       await cartViewModel.removeFromCart(product.id);
                     }
                   },
-                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
                   constraints: const BoxConstraints(
-                    minWidth: 24,
-                    minHeight: 24,
+                    minWidth: 36,
+                    minHeight: 36,
                   ),
                 ),
                 Text(
                   '$quantity',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: UiConstants.primaryColor,
+                  ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.add, size: 16),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  color: UiConstants.primaryColor,
                   onPressed: () async {
                     await cartViewModel.addToCart(
                       product.id,
@@ -265,21 +377,31 @@ class ProductCard extends StatelessWidget {
                       product.price,
                     );
                   },
-                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
                   constraints: const BoxConstraints(
-                    minWidth: 24,
-                    minHeight: 24,
+                    minWidth: 36,
+                    minHeight: 36,
                   ),
                 ),
               ],
             ),
           );
         }
-        
-        return IconButton(
+
+        return IconButton.filled(
+          style: IconButton.styleFrom(
+            backgroundColor:
+                inCart ? UiConstants.primarySoft : UiConstants.primaryColor,
+            foregroundColor:
+                inCart ? UiConstants.primaryColor : UiConstants.onPrimaryColor,
+            disabledBackgroundColor: UiConstants.borderColor,
+            disabledForegroundColor: UiConstants.mutedColor,
+          ),
           icon: Icon(
-            inCart ? Icons.shopping_cart : Icons.add_shopping_cart,
-            color: inCart ? UiConstants.primaryColor : null,
+            inCart
+                ? Icons.shopping_cart_rounded
+                : Icons.add_shopping_cart_rounded,
+            size: 20,
           ),
           onPressed: product.isInStock
               ? () async {
@@ -293,7 +415,6 @@ class ProductCard extends StatelessWidget {
                       SnackBar(
                         content: Text('${product.name} agregado al carrito'),
                         duration: const Duration(seconds: 1),
-                        behavior: SnackBarBehavior.floating,
                       ),
                     );
                   }

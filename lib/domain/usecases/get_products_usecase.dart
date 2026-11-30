@@ -1,5 +1,3 @@
-package retail_app.domain.usecases;
-
 import 'package:retail_app/domain/entities/product.dart';
 import 'package:retail_app/domain/repositories/product_repository.dart';
 import 'package:retail_app/core/utils/performance_monitor.dart';
@@ -8,7 +6,7 @@ import 'package:retail_app/core/constants/app_constants.dart';
 class GetProductsUseCase {
   final ProductRepository _productRepository;
   final PerformanceMonitor _performanceMonitor;
-  
+
   GetProductsUseCase({
     required ProductRepository productRepository,
     required PerformanceMonitor performanceMonitor,
@@ -21,34 +19,23 @@ class GetProductsUseCase {
     String? category,
   }) async {
     final stopwatch = Stopwatch()..start();
-    
+
     try {
-      final cacheDuration = Duration(
-        days: PerformanceConstants.cacheDurationInDays,
-      );
-      
       final products = await _productRepository.getProducts(
         forceRefresh: forceRefresh,
         limit: limit ?? PerformanceConstants.productPageSize,
         category: category,
       );
-      
+
       stopwatch.stop();
-      
+
       final loadTime = stopwatch.elapsed;
       _performanceMonitor.recordNetworkLatency(loadTime);
-      
+
       if (loadTime > PerformanceConstants.maxNetworkLatency) {
-        _performanceMonitor._checkPerformanceAlerts(
-          PerformanceSample(
-            timestamp: DateTime.now(),
-            cpuUsage: _performanceMonitor._getCpuUsage(),
-            memoryUsageMB: _performanceMonitor._getMemoryUsage(),
-            frameBuildTime: _performanceMonitor._getFrameBuildTime(),
-          ),
-        );
+        _performanceMonitor.evaluateCurrentPerformance();
       }
-      
+
       return _sortProductsByRelevance(products);
     } catch (e) {
       stopwatch.stop();
@@ -64,13 +51,13 @@ class GetProductsUseCase {
 
   Future<Product?> getProductById(String productId) async {
     final stopwatch = Stopwatch()..start();
-    
+
     try {
       final product = await _productRepository.getProductById(productId);
-      
+
       stopwatch.stop();
       _performanceMonitor.recordNetworkLatency(stopwatch.elapsed);
-      
+
       return product;
     } catch (e) {
       stopwatch.stop();
@@ -82,27 +69,27 @@ class GetProductsUseCase {
     if (query.isEmpty) {
       return execute();
     }
-    
+
     final stopwatch = Stopwatch()..start();
-    
+
     try {
       final allProducts = await _productRepository.getProducts(
         forceRefresh: false,
         limit: PerformanceConstants.initialProductLoadCount,
       );
-      
+
       final filtered = allProducts.where((product) {
         final nameLower = product.name.toLowerCase();
         final descLower = product.description.toLowerCase();
         final queryLower = query.toLowerCase();
-        return nameLower.contains(queryLower) || 
-               descLower.contains(queryLower) ||
-               product.category.toLowerCase().contains(queryLower);
+        return nameLower.contains(queryLower) ||
+            descLower.contains(queryLower) ||
+            product.category.toLowerCase().contains(queryLower);
       }).toList();
-      
+
       stopwatch.stop();
       _performanceMonitor.recordNetworkLatency(stopwatch.elapsed);
-      
+
       return filtered;
     } catch (e) {
       stopwatch.stop();

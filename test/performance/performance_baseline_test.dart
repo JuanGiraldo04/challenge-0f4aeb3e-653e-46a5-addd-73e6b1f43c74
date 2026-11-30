@@ -2,21 +2,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:retail_app/core/utils/performance_monitor.dart';
 import 'package:retail_app/core/constants/app_constants.dart';
 import 'package:retail_app/domain/entities/product.dart';
-import 'package:retail_app/data/datasources/product_remote_datasource.dart';
-import 'package:retail_app/data/datasources/local_cache_datasource.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('Performance Baseline Tests', () {
     late PerformanceMonitor performanceMonitor;
-    late ProductRemoteDataSource remoteDataSource;
-    late LocalCacheDataSource cacheDataSource;
 
-    setUp(() {
+    setUp(() async {
       SharedPreferences.setMockInitialValues({});
+      await SharedPreferences.getInstance();
       performanceMonitor = PerformanceMonitor();
-      cacheDataSource = LocalCacheDataSource();
-      remoteDataSource = ProductRemoteDataSource();
     });
 
     test('Initial performance monitoring state should be inactive', () {
@@ -32,7 +27,7 @@ void main() {
     });
 
     test('Network latency recording should capture timing', () {
-      final testLatency = Duration(milliseconds: 250);
+      const testLatency = Duration(milliseconds: 250);
       performanceMonitor.recordNetworkLatency(testLatency);
       final samples = performanceMonitor.performanceHistory;
       expect(samples.isNotEmpty, true);
@@ -40,7 +35,7 @@ void main() {
 
     test('Image load time recording should work correctly', () {
       const testImageUrl = 'https://example.com/product.jpg';
-      final testLoadTime = Duration(milliseconds: 120);
+      const testLoadTime = Duration(milliseconds: 120);
       performanceMonitor.recordImageLoadTime(testImageUrl, testLoadTime);
       final samples = performanceMonitor.performanceHistory;
       expect(samples.isNotEmpty, true);
@@ -48,7 +43,7 @@ void main() {
 
     test('Widget build time recording should capture metrics', () {
       const testWidgetName = 'ProductListScreen';
-      final testBuildTime = Duration(milliseconds: 45);
+      const testBuildTime = Duration(milliseconds: 45);
       performanceMonitor.recordWidgetBuildTime(testWidgetName, testBuildTime);
       final samples = performanceMonitor.performanceHistory;
       expect(samples.isNotEmpty, true);
@@ -71,7 +66,8 @@ void main() {
         memoryUsageMB: 85,
         frameBuildTime: const Duration(milliseconds: 14),
       );
-      expect(sample.memoryUsageMB <= PerformanceConstants.maxMemoryUsageMB, true);
+      expect(
+          sample.memoryUsageMB <= PerformanceConstants.maxMemoryUsageMB, true);
     });
 
     test('Frame build time should meet 60fps target', () {
@@ -81,7 +77,8 @@ void main() {
         memoryUsageMB: 90,
         frameBuildTime: const Duration(milliseconds: 12),
       );
-      expect(sample.frameBuildTime <= PerformanceConstants.maxFrameBuildTime, true);
+      expect(sample.frameBuildTime <= PerformanceConstants.maxFrameBuildTime,
+          true);
     });
 
     test('Performance sample should serialize to JSON correctly', () {
@@ -106,9 +103,18 @@ void main() {
     });
 
     test('Warning thresholds should be lower than max thresholds', () {
-      expect(PerformanceConstants.warningCpuUsage < PerformanceConstants.maxCpuUsage, true);
-      expect(PerformanceConstants.warningMemoryUsageMB < PerformanceConstants.maxMemoryUsageMB, true);
-      expect(PerformanceConstants.warningFrameBuildTime < PerformanceConstants.maxFrameBuildTime, true);
+      expect(
+          PerformanceConstants.warningCpuUsage <
+              PerformanceConstants.maxCpuUsage,
+          true);
+      expect(
+          PerformanceConstants.warningMemoryUsageMB <
+              PerformanceConstants.maxMemoryUsageMB,
+          true);
+      expect(
+          PerformanceConstants.warningFrameBuildTime <
+              PerformanceConstants.maxFrameBuildTime,
+          true);
     });
 
     test('Performance monitoring should support start and stop cycle', () {
@@ -122,7 +128,8 @@ void main() {
 
     test('Multiple performance samples should be recorded in sequence', () {
       for (int i = 0; i < 10; i++) {
-        performanceMonitor.recordNetworkLatency(Duration(milliseconds: 50 + i * 10));
+        performanceMonitor
+            .recordNetworkLatency(Duration(milliseconds: 50 + i * 10));
       }
       expect(performanceMonitor.performanceHistory.length, 10);
     });
@@ -192,8 +199,10 @@ void main() {
     });
 
     test('Performance history should be retrievable', () {
-      performanceMonitor.recordNetworkLatency(const Duration(milliseconds: 100));
-      performanceMonitor.recordNetworkLatency(const Duration(milliseconds: 200));
+      performanceMonitor
+          .recordNetworkLatency(const Duration(milliseconds: 100));
+      performanceMonitor
+          .recordNetworkLatency(const Duration(milliseconds: 200));
       final history = performanceMonitor.performanceHistory;
       expect(history.length, 2);
     });

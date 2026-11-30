@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 import '../../domain/entities/product.dart';
 import '../viewmodels/product_viewmodel.dart';
 import '../widgets/product_card.dart';
-import '../widgets/optimized_image.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/utils/performance_monitor.dart';
 import 'product_detail_screen.dart';
@@ -25,6 +24,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _performanceMonitor.startMonitoring();
+      _onRefresh();
     });
   }
 
@@ -48,7 +48,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   Future<void> _onRefresh() async {
     final viewModel = context.read<ProductViewModel>();
-    await viewModel.refreshProducts();
+    await viewModel.loadProducts(refresh: true);
   }
 
   void _navigateToDetail(Product product) {
@@ -64,24 +64,26 @@ class _ProductListScreenState extends State<ProductListScreen> {
     return Scaffold(
       backgroundColor: UiConstants.backgroundColor,
       appBar: AppBar(
-        title: const Text('Productos'),
-        backgroundColor: UiConstants.primaryColor,
-        foregroundColor: UiConstants.onPrimaryColor,
-        elevation: UiConstants.defaultElevation,
+        title: const Text('Descubre'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.search),
+            icon: const Icon(Icons.search_rounded),
             onPressed: () {
               // Implementar búsqueda
             },
           ),
           IconButton(
-            icon: const Icon(Icons.filter_list),
+            icon: const Icon(Icons.tune_rounded),
             onPressed: () {
               // Implementar filtros
             },
           ),
+          const SizedBox(width: 4),
         ],
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(),
+        ),
       ),
       body: Consumer<ProductViewModel>(
         builder: (context, viewModel, child) {
@@ -89,34 +91,59 @@ class _ProductListScreenState extends State<ProductListScreen> {
             return const Center(
               child: CircularProgressIndicator(
                 color: UiConstants.primaryColor,
+                strokeWidth: 3,
               ),
             );
           }
 
-          if (viewModel.error != null && viewModel.products.isEmpty) {
+          if (viewModel.errorMessage != null && viewModel.products.isEmpty) {
             return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.error_outline,
-                    size: 64,
-                    color: UiConstants.errorColor,
-                  ),
-                  const SizedBox(height: UiConstants.defaultPadding),
-                  Text(
-                    'Error al cargar productos',
-                    style: TextStyle(
-                      fontSize: UiConstants.subtitleFontSize,
-                      color: UiConstants.onBackgroundColor,
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: UiConstants.errorSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Icon(
+                          Icons.cloud_off_rounded,
+                          size: 40,
+                          color: UiConstants.errorColor,
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: UiConstants.defaultPadding),
-                  ElevatedButton(
-                    onPressed: _onRefresh,
-                    child: const Text('Reintentar'),
-                  ),
-                ],
+                    const SizedBox(height: 20),
+                    const Text(
+                      'No pudimos cargar los productos',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: UiConstants.titleFontSize,
+                        fontWeight: FontWeight.w700,
+                        color: UiConstants.onBackgroundColor,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Revisa tu conexión e inténtalo de nuevo.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: UiConstants.defaultFontSize,
+                        color: UiConstants.mutedColor,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    FilledButton.icon(
+                      onPressed: _onRefresh,
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Reintentar'),
+                    ),
+                  ],
+                ),
               ),
             );
           }
@@ -127,7 +154,9 @@ class _ProductListScreenState extends State<ProductListScreen> {
             child: ListView.builder(
               controller: _scrollController,
               cacheExtent: PerformanceConstants.listViewCacheExtent.toDouble(),
-              itemCount: viewModel.products.length + (viewModel.hasMoreProducts ? 1 : 0),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              itemCount: viewModel.products.length +
+                  (viewModel.hasMoreProducts ? 1 : 0),
               itemBuilder: (context, index) {
                 if (index >= viewModel.products.length) {
                   return const Padding(

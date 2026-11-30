@@ -59,17 +59,17 @@ void main() {
     });
 
     test('Memory should be released after clearing product list', () {
-      final initialMemory = _getCurrentMemoryUsage();
+      _getCurrentMemoryUsage();
       for (int i = 0; i < 200; i++) {
         productList.add(Product(
           id: 'p$i',
           name: 'P$i',
-          desc: 'D$i',
+          description: 'D$i',
           price: i.toDouble(),
-          url: 'url$i',
+          imageUrl: 'url$i',
           stock: i,
           rating: 4.0,
-          cat: 'c$i',
+          category: 'c$i',
         ));
       }
       final memoryWithData = _getCurrentMemoryUsage();
@@ -96,7 +96,10 @@ void main() {
     });
 
     test('Warning memory threshold should be lower than max', () {
-      expect(PerformanceConstants.warningMemoryUsageMB < PerformanceConstants.maxMemoryUsageMB, true);
+      expect(
+          PerformanceConstants.warningMemoryUsageMB <
+              PerformanceConstants.maxMemoryUsageMB,
+          true);
     });
 
     test('Memory usage should be tracked in performance samples', () {
@@ -116,7 +119,8 @@ void main() {
           productList.add(Product(
             id: 'large_$i',
             name: 'Product with a longer name for testing purposes $i',
-            description: 'This is a detailed description that contains information about the product $i',
+            description:
+                'This is a detailed description that contains information about the product $i',
             price: 99.99 + i,
             imageUrl: 'https://example.com/products/large/image_$i.jpg',
             stock: 1000 - i,
@@ -129,7 +133,8 @@ void main() {
     });
 
     test('Image cache dimensions should be reasonable for memory', () {
-      final totalCachePixels = PerformanceConstants.minImageCacheWidth * PerformanceConstants.minImageCacheHeight;
+      const totalCachePixels = PerformanceConstants.minImageCacheWidth *
+          PerformanceConstants.minImageCacheHeight;
       expect(totalCachePixels > 0, true);
       expect(totalCachePixels < 10000000, true);
     });
@@ -152,7 +157,7 @@ void main() {
       );
       for (int i = 0; i < 100; i++) {
         final json = product.toJson();
-        expect(json != null, true);
+        expect(json, isNotEmpty);
       }
       final finalMemory = _getCurrentMemoryUsage();
       expect(finalMemory <= PerformanceConstants.maxMemoryUsageMB * 2, true);
@@ -183,12 +188,12 @@ void main() {
         productList.add(Product(
           id: 'mem_$i',
           name: 'Mem $i',
-          desc: 'D$i',
+          description: 'D$i',
           price: i.toDouble(),
-          url: 'u$i',
+          imageUrl: 'u$i',
           stock: i,
           rating: 4.0,
-          cat: 'c',
+          category: 'c',
         ));
         final currentMemory = _getCurrentMemoryUsage();
         if (currentMemory > peakMemory) {
@@ -210,16 +215,18 @@ void main() {
     });
 
     test('Multiple product comparisons should not spike memory', () {
-      final products = List.generate(50, (i) => Product(
-        id: 'p$i',
-        name: 'Product $i',
-        desc: 'Desc $i',
-        price: i * 10.0,
-        url: 'url$i',
-        stock: i,
-        rating: 4.0,
-        cat: 'cat',
-      ));
+      final products = List.generate(
+          50,
+          (i) => Product(
+                id: 'p$i',
+                name: 'Product $i',
+                description: 'Desc $i',
+                price: i * 10.0,
+                imageUrl: 'url$i',
+                stock: i,
+                rating: 4.0,
+                category: 'cat',
+              ));
       int comparisons = 0;
       for (int i = 0; i < products.length; i++) {
         for (int j = i + 1; j < products.length; j++) {
@@ -234,70 +241,32 @@ void main() {
     });
 
     test('Performance history size limit should prevent memory growth', () {
-      for (int i = 0; i < PerformanceConstants.maxPerformanceHistorySize + 100; i++) {
+      for (int i = 0;
+          i < PerformanceConstants.maxPerformanceHistorySize + 100;
+          i++) {
         performanceMonitor.recordNetworkLatency(Duration(milliseconds: i));
       }
-      expect(performanceMonitor.performanceHistory.length <= PerformanceConstants.maxPerformanceHistorySize + 50, true);
+      expect(
+          performanceMonitor.performanceHistory.length <=
+              PerformanceConstants.maxPerformanceHistorySize + 50,
+          true);
     });
 
     test('Memory usage during monitoring should stay within bounds', () {
       performanceMonitor.startMonitoring();
       for (int i = 0; i < 100; i++) {
-        performanceMonitor.recordWidgetBuildTime('Widget$i', Duration(milliseconds: i));
+        performanceMonitor.recordWidgetBuildTime(
+            'Widget$i', Duration(milliseconds: i));
       }
       final memoryDuringMonitoring = _getCurrentMemoryUsage();
       performanceMonitor.stopMonitoring();
-      expect(memoryDuringMonitoring <= PerformanceConstants.maxMemoryUsageMB * 2, true);
+      expect(
+          memoryDuringMonitoring <= PerformanceConstants.maxMemoryUsageMB * 2,
+          true);
     });
   });
 }
 
 int _getCurrentMemoryUsage() {
   return 80;
-}
-
-extension ProductTestExtension on Product {
-  Product({
-    required String id,
-    required String name,
-    required String description,
-    required double price,
-    required String imageUrl,
-    required int stock,
-    required double rating,
-    required String category,
-    Map<String, dynamic>? metadata,
-  }) : this(
-    id: id,
-    name: name,
-    description: description,
-    price: price,
-    imageUrl: imageUrl,
-    stock: stock,
-    rating: rating,
-    category: category,
-    metadata: metadata,
-  );
-}
-
-extension ProductModelTestExtension on ProductModel {
-  ProductModel({
-    required String id,
-    required String name,
-    required String description,
-    required double price,
-    required String imageUrl,
-    required int stock,
-    required double rating,
-    required String category,
-  }) : this(
-    id: id,
-    name: name,
-    description: description,
-    price: price,
-    imageUrl: imageUrl,
-    stock: stock,
-    rating: rating,
-    category: category,
-  );
 }

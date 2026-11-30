@@ -11,16 +11,22 @@ abstract class ProductRemoteDataSource {
 class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
   final Dio dio;
 
+  static const String _listFields =
+      'id,title,description,category,price,rating,stock,thumbnail,images';
+
   ProductRemoteDataSourceImpl({required this.dio});
 
   @override
   Future<List<ProductModel>> getProducts({int page = 1, int limit = 20}) async {
     try {
+      // DummyJSON pagina con `skip`/`limit`, no con `page`.
+      final skip = (page - 1) * limit;
       final response = await dio.get(
         '/products',
         queryParameters: {
-          'page': page,
+          'skip': skip < 0 ? 0 : skip,
           'limit': limit,
+          'select': _listFields,
         },
         options: Options(
           sendTimeout: const Duration(seconds: 30),
@@ -29,10 +35,7 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
       );
 
       if (response.statusCode == 200) {
-        final List<dynamic> data = response.data['data'] ?? response.data;
-        return data
-            .map((json) => ProductModel.fromJson(json as Map<String, dynamic>))
-            .toList();
+        return _parseProductList(response.data);
       } else {
         throw DioException(
           requestOptions: response.requestOptions,
@@ -60,7 +63,7 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
 
       if (response.statusCode == 200) {
         final data = response.data['data'] ?? response.data;
-        return ProductModel.fromJson(data as Map<String, dynamic>);
+        return ProductModel.fromJson(_normalize(data as Map<String, dynamic>));
       } else {
         throw DioException(
           requestOptions: response.requestOptions,
@@ -88,10 +91,7 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
       );
 
       if (response.statusCode == 200) {
-        final List<dynamic> data = response.data['data'] ?? response.data;
-        return data
-            .map((json) => ProductModel.fromJson(json as Map<String, dynamic>))
-            .toList();
+        return _parseProductList(response.data);
       } else {
         throw DioException(
           requestOptions: response.requestOptions,
@@ -118,10 +118,7 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
       );
 
       if (response.statusCode == 200) {
-        final List<dynamic> data = response.data['data'] ?? response.data;
-        return data
-            .map((json) => ProductModel.fromJson(json as Map<String, dynamic>))
-            .toList();
+        return _parseProductList(response.data);
       } else {
         throw DioException(
           requestOptions: response.requestOptions,
@@ -136,12 +133,52 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
     }
   }
 
+  // Acepta `{products: []}` (DummyJSON), `{data: []}` o una lista en la raíz.
+  List<ProductModel> _parseProductList(dynamic body) {
+    final List<dynamic> rawList;
+    if (body is Map<String, dynamic>) {
+      rawList = (body['products'] ?? body['data'] ?? const []) as List<dynamic>;
+    } else if (body is List) {
+      rawList = body;
+    } else {
+      rawList = const [];
+    }
+
+    return rawList
+        .map((json) =>
+            ProductModel.fromJson(_normalize(json as Map<String, dynamic>)))
+        .toList();
+  }
+
+  // Adapta DummyJSON a `ProductModel`. `imageUrl` es el thumbnail (cards); la
+  // imagen completa queda en `metadata['fullImageUrl']` para el detalle.
+  Map<String, dynamic> _normalize(Map<String, dynamic> json) {
+    final images = json['images'];
+    final fullImage = images is List && images.isNotEmpty ? images.first : null;
+    final imageUrl =
+        json['imageUrl'] ?? json['image_url'] ?? json['thumbnail'] ?? fullImage;
+
+    final metadata = <String, dynamic>{
+      ...?(json['metadata'] as Map<String, dynamic>?),
+      if (fullImage != null && fullImage != imageUrl) 'fullImageUrl': fullImage,
+    };
+
+    return {
+      ...json,
+      'id': json['id']?.toString() ?? '',
+      'name': json['name'] ?? json['title'] ?? '',
+      'imageUrl': imageUrl ?? '',
+      if (metadata.isNotEmpty) 'metadata': metadata,
+    };
+  }
+
   Exception _handleDioError(DioException e) {
     switch (e.type) {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
-        return Exception('Connection timeout. Please check your internet connection.');
+        return Exception(
+            'Connection timeout. Please check your internet connection.');
       case DioExceptionType.badResponse:
         final statusCode = e.response?.statusCode;
         if (statusCode == 404) {

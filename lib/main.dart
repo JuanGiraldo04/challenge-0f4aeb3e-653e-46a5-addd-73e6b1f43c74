@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 
+import 'core/constants/app_constants.dart';
+import 'core/theme/app_theme.dart';
+import 'core/utils/performance_monitor.dart';
 import 'domain/repositories/product_repository.dart';
 import 'domain/repositories/cart_repository.dart';
 import 'domain/usecases/get_products_usecase.dart';
@@ -16,44 +18,60 @@ import 'presentation/viewmodels/product_viewmodel.dart';
 import 'presentation/viewmodels/cart_viewmodel.dart';
 import 'presentation/screens/product_list_screen.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize dependencies
   final dio = Dio(BaseOptions(
-    baseUrl: 'https://api.retailapp.com/v1',
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 10),
+    baseUrl: NetworkConstants.baseUrl,
+    connectTimeout: NetworkConstants.connectionTimeout,
+    receiveTimeout: NetworkConstants.receiveTimeout,
   ));
 
-  final sharedPreferences = await SharedPreferences.getInstance();
+  final performanceMonitor = PerformanceMonitor();
 
-  // Initialize data sources
-  final productRemoteDataSource = ProductRemoteDataSource(dio);
-  final localCacheDataSource = LocalCacheDataSource(sharedPreferences);
+  // Sin await: leer las preferencias bloqueaba ~84 ms antes del primer frame.
+  final prefsFuture = SharedPreferences.getInstance();
 
-  // Initialize repositories
+  final productRemoteDataSource = ProductRemoteDataSourceImpl(dio: dio);
+  final localCacheDataSource =
+      LocalCacheDataSourceImpl(prefsFuture: prefsFuture);
+
   final productRepository = ProductRepositoryImpl(
     remoteDataSource: productRemoteDataSource,
     localCacheDataSource: localCacheDataSource,
   );
-  final cartRepository = CartRepositoryImpl();
+  final cartRepository = CartRepositoryImpl(prefsFuture: prefsFuture);
 
-  // Initialize use cases
-  final getProductsUseCase = GetProductsUseCase(productRepository);
-  final addToCartUseCase = AddToCartUseCase(cartRepository);
+  final getProductsUseCase = GetProductsUseCase(
+    productRepository: productRepository,
+    performanceMonitor: performanceMonitor,
+  );
+  final addToCartUseCase = AddToCartUseCase(
+    cartRepository: cartRepository,
+    performanceMonitor: performanceMonitor,
+  );
 
   runApp(
     MultiProvider(
       providers: [
+        Provider<PerformanceMonitor>.value(value: performanceMonitor),
         ChangeNotifierProvider(
-          create: (_) => ProductViewModel(getProductsUseCase),
+          create: (_) => ProductViewModel(
+            getProductsUseCase: getProductsUseCase,
+            productRepository: productRepository,
+            performanceMonitor: performanceMonitor,
+          ),
         ),
         ChangeNotifierProvider(
-          create: (_) => CartViewModel(addToCartUseCase),
+          create: (_) => CartViewModel(
+            addToCartUseCase: addToCartUseCase,
+            cartRepository: cartRepository,
+            performanceMonitor: performanceMonitor,
+          ),
         ),
+        Provider<ProductRepository>.value(value: productRepository),
+        Provider<CartRepository>.value(value: cartRepository),
         Provider<Dio>.value(value: dio),
-        Provider<SharedPreferences>.value(value: sharedPreferences),
       ],
       child: const MyApp(),
     ),
@@ -68,28 +86,8 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'Retail App',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-        useMaterial3: true,
-        visualDensity: VisualDensity.adaptivePlatformDensity,
-        pageTransitionsTheme: const PageTransitionsTheme(
-          builders: {
-            TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
-            TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          },
-        ),
-      ),
+      theme: AppTheme.light,
       home: const ProductListScreen(),
     );
   }
-}
-
-// Constants for performance optimization
-class PerformanceConstants {
-  static const int cacheDurationInDays = 7;
-  static const int maxCacheItems = 100;
-  static const double minImageCacheWidth = 300.0;
-  static const double minImageCacheHeight = 300.0;
-  static const int listViewCacheExtent = 500;
-  static const Duration networkTimeout = Duration(seconds: 10);
 }

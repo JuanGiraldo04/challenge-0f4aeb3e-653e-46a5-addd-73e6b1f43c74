@@ -1,65 +1,116 @@
-package lib.data.repositories;
-
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:retail_app/core/constants/app_constants.dart';
 import 'package:retail_app/domain/entities/cart_item.dart';
-import 'package:retail_app/domain/entities/product.dart';
 import 'package:retail_app/domain/repositories/cart_repository.dart';
 
 class CartRepositoryImpl implements CartRepository {
-  final SharedPreferences sharedPreferences;
+  final Future<SharedPreferences>? prefsFuture;
   final List<CartItem> _cartItems = [];
-  
-  CartRepositoryImpl({required this.sharedPreferences}) {
-    _loadCartFromStorage();
+
+  // El carrito se lee de disco en la primera operación, no en el constructor,
+  // para no bloquear el arranque.
+  Future<void>? _loadedFromStorage;
+
+  CartRepositoryImpl({this.prefsFuture});
+
+  Future<void> _ensureLoaded() {
+    return _loadedFromStorage ??= _loadCartFromStorage();
   }
 
   Future<void> _loadCartFromStorage() async {
-    final cartJson = sharedPreferences.getString(PerformanceConstants.cartItemsKey);
+    final prefs = await prefsFuture;
+    final cartJson = prefs?.getString(PerformanceConstants.cartItemsKey);
     if (cartJson != null) {
       try {
         final List<dynamic> cartList = jsonDecode(cartJson);
-        _cartItems.clear();
-        _cartItems.addAll(cartList.map((item) => CartItem.fromJson(item)));
-      } catch (e) {
+        _cartItems
+          ..clear()
+          ..addAll(cartList.map(
+            (item) => CartItem.fromJson(item as Map<String, dynamic>),
+          ));
+      } catch (_) {
         _cartItems.clear();
       }
     }
   }
 
   Future<void> _saveCartToStorage() async {
-    final cartJson = jsonEncode(_cartItems.map((item) => item.toJson()).toList());
-    await sharedPreferences.setString(PerformanceConstants.cartItemsKey, cartJson);
+    final prefs = await prefsFuture;
+    final cartJson =
+        jsonEncode(_cartItems.map((item) => item.toJson()).toList());
+    await prefs?.setString(
+      PerformanceConstants.cartItemsKey,
+      cartJson,
+    );
   }
 
   @override
   Future<List<CartItem>> getCartItems() async {
+    await _ensureLoaded();
     return List.unmodifiable(_cartItems);
   }
 
   @override
-  Future<void> addToCart(Product product, {int quantity = 1}) async {
-    final existingIndex = _cartItems.indexWhere((item) => item.product.id == product.id);
-    
+  Future<CartItem> addCartItem({
+    required String productId,
+    required int quantity,
+    required double price,
+    String? productName,
+    String? imageUrl,
+  }) async {
+    await _ensureLoaded();
+    final existingIndex =
+        _cartItems.indexWhere((item) => item.productId == productId);
+
+    CartItem item;
     if (existingIndex >= 0) {
-      final existingItem = _cartItems[existingIndex];
-      final updatedItem = existingItem.copyWith(
-        quantity: existingItem.quantity + quantity,
-      );
-      _cartItems[existingIndex] = updatedItem;
+      final existing = _cartItems[existingIndex];
+      item = existing.copyWith(quantity: existing.quantity + quantity);
+      _cartItems[existingIndex] = item;
     } else {
-      final newItem = CartItem(product: product, quantity: quantity);
-      _cartItems.add(newItem);
+      item = CartItem(
+        productId: productId,
+        quantity: quantity,
+        price: price,
+        productName: productName ?? productId,
+        imageUrl: imageUrl ?? '',
+      );
+      _cartItems.add(item);
     }
-    
+
+    await _saveCartToStorage();
+    return item;
+  }
+
+  @override
+  Future<CartItem> updateCartItem({
+    required String cartItemId,
+    required int quantity,
+  }) async {
+    await _ensureLoaded();
+    final index = _cartItems.indexWhere((item) => item.productId == cartItemId);
+    if (index < 0) {
+      throw StateError(
+          'No existe un elemento con id $cartItemId en el carrito');
+    }
+
+    final updated = _cartItems[index].copyWith(quantity: quantity);
+    _cartItems[index] = updated;
+    await _saveCartToStorage();
+    return updated;
+  }
+
+  @override
+  Future<void> removeCartItem(String cartItemId) async {
+    await _ensureLoaded();
+    _cartItems.removeWhere((item) => item.productId == cartItemId);
     await _saveCartToStorage();
   }
 
   @override
   Future<void> removeFromCart(String productId) async {
-    _cartItems.removeWhere((item) => item.product.id == productId);
-    await _saveCartToStorage();
+    await removeCartItem(productId);
   }
 
   @override
@@ -68,35 +119,31 @@ class CartRepositoryImpl implements CartRepository {
       await removeFromCart(productId);
       return;
     }
-    
-    final index = _cartItems.indexWhere((item) => item.product.id == productId);
-    if (index >= 0) {
-      final updatedItem = _cartItems[index].copyWith(quantity: quantity);
-      _cartItems[index] = updatedItem;
-      await _saveCartToStorage();
-    }
+    await updateCartItem(cartItemId: productId, quantity: quantity);
   }
 
   @override
   Future<void> clearCart() async {
     _cartItems.clear();
-    await sharedPreferences.remove(PerformanceConstants.cartItemsKey);
+    final prefs = await prefsFuture;
+    await prefs?.remove(PerformanceConstants.cartItemsKey);
   }
 
   @override
   Future<int> getCartItemCount() async {
-    return _cartItems.fold(0, (sum, item) => sum + item.quantity);
+    await _ensureLoaded();
+    return _cartItems.fold<int>(0, (sum, item) => sum + item.quantity);
   }
 
   @override
   Future<double> getCartTotal() async {
-    return _cartItems.fold(0.0, (sum, item) {
-      return sum + (item.product.price * item.quantity);
-    });
+    await _ensureLoaded();
+    return _cartItems.fold<double>(0.0, (sum, item) => sum + item.subtotal);
   }
 
   @override
   Future<bool> isInCart(String productId) async {
-    return _cartItems.any((item) => item.product.id == productId);
+    await _ensureLoaded();
+    return _cartItems.any((item) => item.productId == productId);
   }
 }

@@ -37,15 +37,14 @@ class _CartScreenState extends State<CartScreen> {
 
   Future<void> _checkout() async {
     final viewModel = context.read<CartViewModel>();
-    
+
     try {
       await viewModel.clearCart();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Pedido realizado con éxito'),
-            backgroundColor: Colors.green,
-            duration: const Duration(seconds: 2),
+          const SnackBar(
+            content: Text('Pedido realizado con éxito'),
+            duration: Duration(seconds: 2),
           ),
         );
         Navigator.of(context).pop();
@@ -67,14 +66,9 @@ class _CartScreenState extends State<CartScreen> {
       _removeItem(item);
       return;
     }
-    
+
     final viewModel = context.read<CartViewModel>();
-    final updatedItem = CartItem(
-      productId: item.productId,
-      product: item.product,
-      quantity: newQuantity,
-    );
-    viewModel.updateQuantity(updatedItem);
+    viewModel.updateQuantity(item.productId, newQuantity);
   }
 
   void _removeItem(CartItem item) {
@@ -87,20 +81,25 @@ class _CartScreenState extends State<CartScreen> {
     return Scaffold(
       backgroundColor: UiConstants.backgroundColor,
       appBar: AppBar(
-        title: const Text('Carrito de compras'),
-        backgroundColor: UiConstants.primaryColor,
-        foregroundColor: UiConstants.onPrimaryColor,
-        elevation: UiConstants.defaultElevation,
+        title: const Text('Mi carrito'),
         actions: [
           Consumer<CartViewModel>(
             builder: (context, viewModel, child) {
               if (viewModel.items.isNotEmpty) {
                 return IconButton(
-                  icon: const Icon(Icons.delete_sweep),
+                  icon: const Icon(Icons.delete_sweep_outlined),
+                  tooltip: 'Vaciar carrito',
                   onPressed: () {
                     showDialog(
                       context: context,
                       builder: (context) => AlertDialog(
+                        backgroundColor: UiConstants.surfaceColor,
+                        surfaceTintColor: Colors.transparent,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.all(
+                            Radius.circular(UiConstants.cardRadius),
+                          ),
+                        ),
                         title: const Text('Vaciar carrito'),
                         content: const Text(
                           '¿Estás seguro de que quieres eliminar todos los productos?',
@@ -115,7 +114,7 @@ class _CartScreenState extends State<CartScreen> {
                               viewModel.clearCart();
                               Navigator.pop(context);
                             },
-                            child: Text(
+                            child: const Text(
                               'Eliminar',
                               style: TextStyle(color: UiConstants.errorColor),
                             ),
@@ -129,7 +128,12 @@ class _CartScreenState extends State<CartScreen> {
               return const SizedBox.shrink();
             },
           ),
+          const SizedBox(width: 4),
         ],
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(),
+        ),
       ),
       body: Consumer<CartViewModel>(
         builder: (context, viewModel, child) {
@@ -137,47 +141,56 @@ class _CartScreenState extends State<CartScreen> {
             return const Center(
               child: CircularProgressIndicator(
                 color: UiConstants.primaryColor,
+                strokeWidth: 3,
               ),
             );
           }
 
           if (viewModel.items.isEmpty) {
             return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.shopping_cart_outlined,
-                    size: 80,
-                    color: UiConstants.onBackgroundColor.withOpacity(0.3),
-                  ),
-                  const SizedBox(height: UiConstants.defaultPadding),
-                  Text(
-                    'Tu carrito está vacío',
-                    style: TextStyle(
-                      fontSize: UiConstants.titleFontSize,
-                      fontWeight: FontWeight.bold,
-                      color: UiConstants.onBackgroundColor,
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: UiConstants.primarySoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.all(28),
+                        child: Icon(
+                          Icons.shopping_bag_outlined,
+                          size: 48,
+                          color: UiConstants.primaryColor,
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Añade productos para comenzar',
-                    style: TextStyle(
-                      fontSize: UiConstants.subtitleFontSize,
-                      color: UiConstants.onBackgroundColor.withOpacity(0.7),
+                    const SizedBox(height: 24),
+                    const Text(
+                      'Tu carrito está vacío',
+                      style: TextStyle(
+                        fontSize: UiConstants.titleFontSize + 2,
+                        fontWeight: FontWeight.w800,
+                        color: UiConstants.onBackgroundColor,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                  ElevatedButton(
-                    onPressed: () => Navigator.pop(context),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: UiConstants.primaryColor,
-                      foregroundColor: UiConstants.onPrimaryColor,
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Añade productos para comenzar',
+                      style: TextStyle(
+                        fontSize: UiConstants.defaultFontSize + 1,
+                        color: UiConstants.mutedColor,
+                      ),
                     ),
-                    child: const Text('Continuar comprando'),
-                  ),
-                ],
+                    const SizedBox(height: 28),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Continuar comprando'),
+                    ),
+                  ],
+                ),
               ),
             );
           }
@@ -192,7 +205,8 @@ class _CartScreenState extends State<CartScreen> {
                     final item = viewModel.items[index];
                     return _CartItemCard(
                       item: item,
-                      onQuantityChanged: (quantity) => _updateQuantity(item, quantity),
+                      onQuantityChanged: (quantity) =>
+                          _updateQuantity(item, quantity),
                       onRemove: () => _removeItem(item),
                       onTap: () {
                         Navigator.of(context).push(
@@ -207,73 +221,52 @@ class _CartScreenState extends State<CartScreen> {
                   },
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.all(UiConstants.defaultPadding),
-                decoration: BoxDecoration(
+              DecoratedBox(
+                decoration: const BoxDecoration(
                   color: UiConstants.surfaceColor,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.1),
-                      blurRadius: 10,
-                      offset: const Offset(0, -2),
-                    ),
-                  ],
+                  border: Border(
+                    top: BorderSide(color: UiConstants.borderColor),
+                  ),
                 ),
                 child: SafeArea(
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Total (${\_totalItems} productos)',
-                            style: TextStyle(
-                              fontSize: UiConstants.subtitleFontSize,
-                              color: UiConstants.onSurfaceColor,
-                            ),
-                          ),
-                          Text(
-                            '\$${\_totalPrice.toStringAsFixed(2)}',
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: UiConstants.primaryColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: _checkout,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: UiConstants.primaryColor,
-                            foregroundColor: UiConstants.onPrimaryColor,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                UiConstants.defaultBorderRadius,
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.all(UiConstants.defaultPadding),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Total ($_totalItems productos)',
+                              style: const TextStyle(
+                                fontSize: UiConstants.defaultFontSize + 1,
+                                color: UiConstants.mutedColor,
                               ),
                             ),
-                          ),
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.shopping_bag),
-                              SizedBox(width: 8),
-                              Text(
-                                'Proceder al pago',
-                                style: TextStyle(
-                                  fontSize: UiConstants.defaultFontSize,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                            Text(
+                              '\$${_totalPrice.toStringAsFixed(2)}',
+                              style: const TextStyle(
+                                fontSize: 26,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.5,
+                                color: UiConstants.onSurfaceColor,
                               ),
-                            ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: _checkout,
+                            icon: const Icon(Icons.lock_outline_rounded),
+                            label: const Text('Proceder al pago'),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -301,38 +294,41 @@ class _CartItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      margin: const EdgeInsets.only(bottom: UiConstants.defaultPadding),
-      elevation: UiConstants.defaultElevation,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(UiConstants.defaultBorderRadius),
+      elevation: 0,
+      color: UiConstants.surfaceColor,
+      surfaceTintColor: Colors.transparent,
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(UiConstants.cardRadius)),
+        side: BorderSide(color: UiConstants.borderColor),
       ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(UiConstants.defaultBorderRadius),
         child: Padding(
-          padding: const EdgeInsets.all(UiConstants.defaultPadding),
+          padding: const EdgeInsets.all(12),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ClipRRect(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(14),
                 child: OptimizedImage(
                   imageUrl: item.product.imageUrl,
-                  width: 80,
-                  height: 80,
+                  width: 88,
+                  height: 88,
                   fit: BoxFit.cover,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       item.product.name,
-                      style: TextStyle(
-                        fontSize: UiConstants.defaultFontSize,
-                        fontWeight: FontWeight.bold,
+                      style: const TextStyle(
+                        fontSize: UiConstants.defaultFontSize + 1,
+                        fontWeight: FontWeight.w700,
                         color: UiConstants.onSurfaceColor,
                       ),
                       maxLines: 2,
@@ -341,47 +337,60 @@ class _CartItemCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       '\$${item.product.price.toStringAsFixed(2)}',
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: UiConstants.subtitleFontSize,
                         color: UiConstants.primaryColor,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     Row(
                       children: [
-                        Container(
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: UiConstants.primaryColor.withOpacity(0.5),
+                        DecoratedBox(
+                          decoration: const BoxDecoration(
+                            color: UiConstants.primarySoft,
+                            borderRadius: BorderRadius.all(
+                              Radius.circular(999),
                             ),
-                            borderRadius: BorderRadius.circular(4),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               InkWell(
-                                onTap: () => onQuantityChanged(item.quantity - 1),
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: () =>
+                                    onQuantityChanged(item.quantity - 1),
                                 child: const Padding(
-                                  padding: EdgeInsets.all(4),
-                                  child: Icon(Icons.remove, size: 18),
+                                  padding: EdgeInsets.all(8),
+                                  child: Icon(
+                                    Icons.remove_rounded,
+                                    size: 18,
+                                    color: UiConstants.primaryColor,
+                                  ),
                                 ),
                               ),
                               Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 6),
                                 child: Text(
                                   item.quantity.toString(),
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: UiConstants.onSurfaceColor,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    color: UiConstants.primaryColor,
                                   ),
                                 ),
                               ),
                               InkWell(
-                                onTap: () => onQuantityChanged(item.quantity + 1),
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: () =>
+                                    onQuantityChanged(item.quantity + 1),
                                 child: const Padding(
-                                  padding: EdgeInsets.all(4),
-                                  child: Icon(Icons.add, size: 18),
+                                  padding: EdgeInsets.all(8),
+                                  child: Icon(
+                                    Icons.add_rounded,
+                                    size: 18,
+                                    color: UiConstants.primaryColor,
+                                  ),
                                 ),
                               ),
                             ],
@@ -389,13 +398,12 @@ class _CartItemCard extends StatelessWidget {
                         ),
                         const Spacer(),
                         IconButton(
-                          icon: Icon(
-                            Icons.delete_outline,
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
                             color: UiConstants.errorColor,
                           ),
+                          tooltip: 'Eliminar',
                           onPressed: onRemove,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
                         ),
                       ],
                     ),

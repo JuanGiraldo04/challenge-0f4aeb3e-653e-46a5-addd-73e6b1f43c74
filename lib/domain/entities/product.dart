@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 class Product {
   final String id;
   final String name;
@@ -114,7 +112,7 @@ class Product {
   bool get isPopular => rating >= 4.0;
 
   String get formattedPrice {
-    return '$${price.toStringAsFixed(2)}';
+    return '\$${price.toStringAsFixed(2)}';
   }
 
   String get stockStatus {
@@ -135,7 +133,7 @@ class Product {
   }
 
   String get formattedFinalPrice {
-    return '$${finalPrice.toStringAsFixed(2)}';
+    return '\$${finalPrice.toStringAsFixed(2)}';
   }
 
   bool get hasDiscount => discountPercentage > 0;

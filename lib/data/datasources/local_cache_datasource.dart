@@ -16,25 +16,26 @@ abstract class LocalCacheDataSource {
 }
 
 class LocalCacheDataSourceImpl implements LocalCacheDataSource {
-  final SharedPreferences sharedPreferences;
+  final Future<SharedPreferences> prefsFuture;
   static const String _cachedProductsKey = 'cached_products';
   static const String _lastCacheUpdateKey = 'last_cache_update';
   static const String _productDetailPrefix = 'product_detail_';
   static const int _maxCacheItems = 100;
 
-  LocalCacheDataSourceImpl({required this.sharedPreferences});
+  LocalCacheDataSourceImpl({required this.prefsFuture});
 
   @override
   Future<void> cacheProducts(List<ProductModel> products) async {
     try {
+      final prefs = await prefsFuture;
       final limitedProducts = products.length > _maxCacheItems
           ? products.sublist(0, _maxCacheItems)
           : products;
-      
+
       final jsonList = limitedProducts.map((p) => p.toJson()).toList();
       final jsonString = jsonEncode(jsonList);
-      
-      await sharedPreferences.setString(_cachedProductsKey, jsonString);
+
+      await prefs.setString(_cachedProductsKey, jsonString);
       await cacheLastUpdateTime(DateTime.now());
     } catch (e) {
       throw Exception('Failed to cache products: $e');
@@ -44,11 +45,12 @@ class LocalCacheDataSourceImpl implements LocalCacheDataSource {
   @override
   Future<List<ProductModel>?> getCachedProducts() async {
     try {
-      final jsonString = sharedPreferences.getString(_cachedProductsKey);
+      final prefs = await prefsFuture;
+      final jsonString = prefs.getString(_cachedProductsKey);
       if (jsonString == null || jsonString.isEmpty) {
         return null;
       }
-      
+
       final jsonList = jsonDecode(jsonString) as List<dynamic>;
       return jsonList
           .map((json) => ProductModel.fromJson(json as Map<String, dynamic>))
@@ -62,9 +64,10 @@ class LocalCacheDataSourceImpl implements LocalCacheDataSource {
   @override
   Future<void> cacheProductDetail(ProductModel product) async {
     try {
+      final prefs = await prefsFuture;
       final key = '$_productDetailPrefix${product.id}';
       final jsonString = jsonEncode(product.toJson());
-      await sharedPreferences.setString(key, jsonString);
+      await prefs.setString(key, jsonString);
     } catch (e) {
       throw Exception('Failed to cache product detail: $e');
     }
@@ -73,12 +76,13 @@ class LocalCacheDataSourceImpl implements LocalCacheDataSource {
   @override
   Future<ProductModel?> getCachedProductDetail(String productId) async {
     try {
+      final prefs = await prefsFuture;
       final key = '$_productDetailPrefix$productId';
-      final jsonString = sharedPreferences.getString(key);
+      final jsonString = prefs.getString(key);
       if (jsonString == null || jsonString.isEmpty) {
         return null;
       }
-      
+
       final json = jsonDecode(jsonString) as Map<String, dynamic>;
       return ProductModel.fromJson(json);
     } catch (e) {
@@ -89,8 +93,9 @@ class LocalCacheDataSourceImpl implements LocalCacheDataSource {
   @override
   Future<void> cacheLastUpdateTime(DateTime time) async {
     try {
+      final prefs = await prefsFuture;
       final timestamp = time.toIso8601String();
-      await sharedPreferences.setString(_lastCacheUpdateKey, timestamp);
+      await prefs.setString(_lastCacheUpdateKey, timestamp);
     } catch (e) {
       throw Exception('Failed to cache update time: $e');
     }
@@ -99,7 +104,8 @@ class LocalCacheDataSourceImpl implements LocalCacheDataSource {
   @override
   Future<DateTime?> getLastUpdateTime() async {
     try {
-      final timestamp = sharedPreferences.getString(_lastCacheUpdateKey);
+      final prefs = await prefsFuture;
+      final timestamp = prefs.getString(_lastCacheUpdateKey);
       if (timestamp == null || timestamp.isEmpty) {
         return null;
       }
@@ -116,7 +122,7 @@ class LocalCacheDataSourceImpl implements LocalCacheDataSource {
       if (lastUpdate == null) {
         return false;
       }
-      
+
       final now = DateTime.now();
       final difference = now.difference(lastUpdate);
       return difference.inDays < maxAgeInDays;
@@ -128,18 +134,21 @@ class LocalCacheDataSourceImpl implements LocalCacheDataSource {
   @override
   Future<void> clearCache() async {
     try {
-      final keys = sharedPreferences.getKeys();
-      final keysToRemove = keys.where((key) =>
-          key == _cachedProductsKey ||
-          key == _lastCacheUpdateKey ||
-          key.startsWith(_productDetailPrefix)).toList();
-      
-      await sharedPreferences.remove(_cachedProductsKey);
-      await sharedPreferences.remove(_lastCacheUpdateKey);
-      
+      final prefs = await prefsFuture;
+      final keys = prefs.getKeys();
+      final keysToRemove = keys
+          .where((key) =>
+              key == _cachedProductsKey ||
+              key == _lastCacheUpdateKey ||
+              key.startsWith(_productDetailPrefix))
+          .toList();
+
+      await prefs.remove(_cachedProductsKey);
+      await prefs.remove(_lastCacheUpdateKey);
+
       for (final key in keysToRemove) {
         if (key.startsWith(_productDetailPrefix)) {
-          await sharedPreferences.remove(key);
+          await prefs.remove(key);
         }
       }
     } catch (e) {
@@ -150,8 +159,9 @@ class LocalCacheDataSourceImpl implements LocalCacheDataSource {
   @override
   Future<void> clearProductCache() async {
     try {
-      await sharedPreferences.remove(_cachedProductsKey);
-      await sharedPreferences.remove(_lastCacheUpdateKey);
+      final prefs = await prefsFuture;
+      await prefs.remove(_cachedProductsKey);
+      await prefs.remove(_lastCacheUpdateKey);
     } catch (e) {
       throw Exception('Failed to clear product cache: $e');
     }

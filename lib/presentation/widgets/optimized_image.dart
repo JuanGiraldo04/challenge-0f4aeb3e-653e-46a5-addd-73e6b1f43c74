@@ -75,8 +75,10 @@ class _OptimizedImageState extends State<OptimizedImage> {
       return widget.placeholder!;
     }
     return Container(
-      width: widget.width ?? PerformanceConstants.placeholderImageWidth.toDouble(),
-      height: widget.height ?? PerformanceConstants.placeholderImageHeight.toDouble(),
+      width:
+          widget.width ?? PerformanceConstants.placeholderImageWidth.toDouble(),
+      height: widget.height ??
+          PerformanceConstants.placeholderImageHeight.toDouble(),
       color: PerformanceConstants.placeholderColor.withValues(
         alpha: PerformanceConstants.placeholderOpacity,
       ),
@@ -88,15 +90,18 @@ class _OptimizedImageState extends State<OptimizedImage> {
     );
   }
 
-  Widget _buildErrorWidget(BuildContext context, Object error, StackTrace? stackTrace) {
+  Widget _buildErrorWidget(
+      BuildContext context, Object error, StackTrace? stackTrace) {
     if (widget.errorWidget != null) {
       return widget.errorWidget!;
     }
     return Container(
-      width: widget.width ?? PerformanceConstants.placeholderImageWidth.toDouble(),
-      height: widget.height ?? PerformanceConstants.placeholderImageHeight.toDouble(),
+      width:
+          widget.width ?? PerformanceConstants.placeholderImageWidth.toDouble(),
+      height: widget.height ??
+          PerformanceConstants.placeholderImageHeight.toDouble(),
       color: UiConstants.errorColor.withValues(alpha: 0.1),
-      child: Column(
+      child: const Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
@@ -104,7 +109,7 @@ class _OptimizedImageState extends State<OptimizedImage> {
             size: UiConstants.defaultIconSize,
             color: UiConstants.errorColor,
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           Text(
             'Error al cargar imagen',
             style: TextStyle(
@@ -130,11 +135,12 @@ class _OptimizedImageState extends State<OptimizedImage> {
       memCacheHeight: widget.height?.toInt() ??
           PerformanceConstants.minImageCacheHeight.toInt(),
       cacheKey: widget.cacheKey ?? widget.imageUrl,
-      fadeInDuration: PerformanceConstants.defaultAnimationDuration,
-      fadeOutDuration: PerformanceConstants.defaultAnimationDuration,
-      placeholderFadeInDuration: PerformanceConstants.defaultAnimationDuration,
+      fadeInDuration: UiConstants.defaultAnimationDuration,
+      fadeOutDuration: UiConstants.defaultAnimationDuration,
+      placeholderFadeInDuration: UiConstants.defaultAnimationDuration,
       placeholder: (context, url) => _buildPlaceholder(context),
-      errorWidget: (context, url, error) => _buildErrorWidget(context, error, null),
+      errorWidget: (context, url, error) =>
+          _buildErrorWidget(context, error, null),
     );
 
     if (widget.borderRadius != null) {
@@ -167,13 +173,12 @@ class _OptimizedImageState extends State<OptimizedImage> {
       height: widget.height,
       fit: widget.fit ?? PerformanceConstants.defaultImageBoxFit,
       filterQuality: PerformanceConstants.defaultImageFilterQuality,
-      cache: false,
       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
         if (wasSynchronouslyLoaded) {
           return child;
         }
         return AnimatedSwitcher(
-          duration: PerformanceConstants.defaultAnimationDuration,
+          duration: UiConstants.defaultAnimationDuration,
           child: frame != null ? child : _buildPlaceholder(context),
         );
       },

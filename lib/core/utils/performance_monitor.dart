@@ -15,7 +15,9 @@ class PerformanceMonitor {
   PerformanceMonitor._internal();
 
   void startMonitoring() {
-    if (_isMonitoring) return;
+    if (_isMonitoring || !PerformanceConstants.enablePerformanceMonitoring) {
+      return;
+    }
 
     _isMonitoring = true;
     _samplingTimer = Timer.periodic(
@@ -42,7 +44,8 @@ class PerformanceMonitor {
     _performanceHistory.add(sample);
 
     // Mantener solo los últimos N samples
-    if (_performanceHistory.length > PerformanceConstants.maxPerformanceHistorySize) {
+    if (_performanceHistory.length >
+        PerformanceConstants.maxPerformanceHistorySize) {
       _performanceHistory.removeAt(0);
     }
 
@@ -76,15 +79,16 @@ class PerformanceMonitor {
     }
 
     if (sample.frameBuildTime > PerformanceConstants.warningFrameBuildTime) {
-      debugPrint('ALERTA: Alto tiempo de construcción de frame - ${sample.frameBuildTime.inMilliseconds}ms');
+      debugPrint(
+          'ALERTA: Alto tiempo de construcción de frame - ${sample.frameBuildTime.inMilliseconds}ms');
     }
   }
 
-  List<PerformanceSample> get performanceHistory => List.unmodifiable(_performanceHistory);
+  List<PerformanceSample> get performanceHistory =>
+      List.unmodifiable(_performanceHistory);
 
-  PerformanceSample? get latestSample => _performanceHistory.isNotEmpty
-      ? _performanceHistory.last
-      : null;
+  PerformanceSample? get latestSample =>
+      _performanceHistory.isNotEmpty ? _performanceHistory.last : null;
 
   void recordNetworkLatency(Duration latency) {
     if (latency > PerformanceConstants.maxNetworkLatency) {
@@ -93,13 +97,26 @@ class PerformanceMonitor {
   }
 
   void recordImageLoadTime(String imageUrl, Duration loadTime) {
-    debugPrint('Tiempo de carga de imagen $imageUrl: ${loadTime.inMilliseconds}ms');
+    debugPrint(
+        'Tiempo de carga de imagen $imageUrl: ${loadTime.inMilliseconds}ms');
   }
 
   void recordWidgetBuildTime(String widgetName, Duration buildTime) {
     if (buildTime > PerformanceConstants.maxFrameBuildTime) {
-      debugPrint('ALERTA: Alto tiempo de construcción de $widgetName - ${buildTime.inMilliseconds}ms');
+      debugPrint(
+          'ALERTA: Alto tiempo de construcción de $widgetName - ${buildTime.inMilliseconds}ms');
     }
+  }
+
+  void evaluateCurrentPerformance() {
+    _checkPerformanceAlerts(
+      PerformanceSample(
+        timestamp: DateTime.now(),
+        cpuUsage: _getCpuUsage(),
+        memoryUsageMB: _getMemoryUsage(),
+        frameBuildTime: _getFrameBuildTime(),
+      ),
+    );
   }
 }
 

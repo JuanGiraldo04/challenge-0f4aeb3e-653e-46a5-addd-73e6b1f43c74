@@ -1,5 +1,3 @@
-package retail_app.presentation.viewmodels;
-
 import 'package:flutter/foundation.dart';
 import 'package:retail_app/domain/entities/product.dart';
 import 'package:retail_app/domain/repositories/product_repository.dart';
@@ -13,7 +11,6 @@ enum ProductSortOption { none, priceAsc, priceDesc, popularity, rating }
 
 class ProductViewModel extends ChangeNotifier {
   final GetProductsUseCase _getProductsUseCase;
-  final ProductRepository _productRepository;
   final PerformanceMonitor _performanceMonitor;
 
   ProductViewModel({
@@ -21,7 +18,6 @@ class ProductViewModel extends ChangeNotifier {
     required ProductRepository productRepository,
     PerformanceMonitor? performanceMonitor,
   })  : _getProductsUseCase = getProductsUseCase,
-        _productRepository = productRepository,
         _performanceMonitor = performanceMonitor ?? PerformanceMonitor();
 
   ProductLoadingState _loadingState = ProductLoadingState.initial;
@@ -36,19 +32,19 @@ class ProductViewModel extends ChangeNotifier {
   final int _pageSize = PerformanceConstants.productPageSize;
 
   ProductLoadingState get loadingState => _loadingState;
-  
+
   List<Product> get products => _filteredProducts;
-  
+
   String? get errorMessage => _errorMessage;
-  
+
   bool get hasMoreProducts => _hasMoreProducts;
-  
+
   bool get isLoading => _loadingState == ProductLoadingState.loading;
-  
+
   String get searchQuery => _searchQuery;
-  
+
   String? get selectedCategory => _selectedCategory;
-  
+
   ProductSortOption get sortOption => _sortOption;
 
   Set<String> get availableCategories {
@@ -58,7 +54,7 @@ class ProductViewModel extends ChangeNotifier {
 
   Future<void> loadProducts({bool refresh = false}) async {
     if (_loadingState == ProductLoadingState.loading) return;
-    
+
     _loadingState = ProductLoadingState.loading;
     _errorMessage = null;
     if (refresh) {
@@ -68,13 +64,13 @@ class ProductViewModel extends ChangeNotifier {
     notifyListeners();
 
     final stopwatch = Stopwatch()..start();
-    
+
     try {
       _products = await _getProductsUseCase.execute();
       stopwatch.stop();
-      
+
       _performanceMonitor.recordNetworkLatency(stopwatch.elapsed);
-      
+
       _applyFiltersAndSort();
       _loadingState = ProductLoadingState.loaded;
     } catch (e) {
@@ -82,7 +78,7 @@ class ProductViewModel extends ChangeNotifier {
       _errorMessage = 'Error al cargar productos: ${e.toString()}';
       _loadingState = ProductLoadingState.error;
     }
-    
+
     notifyListeners();
   }
 
@@ -104,13 +100,13 @@ class ProductViewModel extends ChangeNotifier {
     final newProducts = _products.sublist(startIndex, endIndex);
     _filteredProducts = [..._filteredProducts, ...newProducts];
     _hasMoreProducts = endIndex < _products.length;
-    
+
     notifyListeners();
   }
 
   void setSearchQuery(String query) {
     if (_searchQuery == query) return;
-    
+
     _searchQuery = query;
     _applyFiltersAndSort();
     notifyListeners();
@@ -118,7 +114,7 @@ class ProductViewModel extends ChangeNotifier {
 
   void setCategory(String? category) {
     if (_selectedCategory == category) return;
-    
+
     _selectedCategory = category;
     _applyFiltersAndSort();
     notifyListeners();
@@ -126,7 +122,7 @@ class ProductViewModel extends ChangeNotifier {
 
   void setSortOption(ProductSortOption option) {
     if (_sortOption == option) return;
-    
+
     _sortOption = option;
     _applyFiltersAndSort();
     notifyListeners();
@@ -134,15 +130,17 @@ class ProductViewModel extends ChangeNotifier {
 
   void _applyFiltersAndSort() {
     final stopwatch = Stopwatch()..start();
-    
+
     List<Product> result = List.from(_products);
 
     if (_searchQuery.isNotEmpty) {
       final query = _searchQuery.toLowerCase();
-      result = result.where((p) =>
-          p.name.toLowerCase().contains(query) ||
-          p.description.toLowerCase().contains(query) ||
-          p.category.toLowerCase().contains(query)).toList();
+      result = result
+          .where((p) =>
+              p.name.toLowerCase().contains(query) ||
+              p.description.toLowerCase().contains(query) ||
+              p.category.toLowerCase().contains(query))
+          .toList();
     }
 
     if (_selectedCategory != null && _selectedCategory!.isNotEmpty) {
@@ -167,8 +165,9 @@ class ProductViewModel extends ChangeNotifier {
     }
 
     stopwatch.stop();
-    _performanceMonitor.recordWidgetBuildTime('ProductViewModel_filter', stopwatch.elapsed);
-    
+    _performanceMonitor.recordWidgetBuildTime(
+        'ProductViewModel_filter', stopwatch.elapsed);
+
     _filteredProducts = result;
     _hasMoreProducts = result.length > _pageSize;
   }
@@ -182,11 +181,8 @@ class ProductViewModel extends ChangeNotifier {
   }
 
   Product? getProductById(String id) {
-    try {
-      return _products.firstWhere((p) => p.id == id);
-    } catch (_) {
-      return null;
-    }
+    final index = _products.indexWhere((p) => p.id == id);
+    return index == -1 ? null : _products[index];
   }
 
   void refreshProduct(String productId) {

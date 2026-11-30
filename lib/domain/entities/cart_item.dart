@@ -1,198 +1,106 @@
-package lib.domain.entities;
-
 import 'package:retail_app/domain/entities/product.dart';
 
+// Se construye con un `Product` o con campos planos (productId, productName,
+// price, imageUrl); el `Product` faltante se deriva de los campos planos.
 class CartItem {
-  final String id;
-  final Product product;
+  final String productId;
+  final String productName;
+  final double price;
+  final String imageUrl;
   final int quantity;
-  final double unitPrice;
-  final double? discountPercentage;
-  final DateTime addedAt;
-  final String? promotionCode;
+  final Product product;
 
-  const CartItem({
-    required this.id,
-    required this.product,
+  CartItem({
+    required this.productId,
     required this.quantity,
-    required this.unitPrice,
-    this.discountPercentage,
-    required this.addedAt,
-    this.promotionCode,
-  });
+    String? productName,
+    double? price,
+    String? imageUrl,
+    Product? product,
+  })  : assert(
+          product != null || productName != null,
+          'Se requiere un Product o, al menos, productName para crear un CartItem',
+        ),
+        product = product ??
+            Product(
+              id: productId,
+              name: productName ?? '',
+              description: '',
+              price: price ?? 0.0,
+              imageUrl: imageUrl ?? '',
+              stock: quantity,
+              rating: 0.0,
+              category: '',
+            ),
+        productName = productName ?? product?.name ?? '',
+        price = price ?? product?.price ?? 0.0,
+        imageUrl = imageUrl ?? product?.imageUrl ?? '';
 
-  double get discountAmount {
-    if (discountPercentage == null || discountPercentage == 0) {
-      return 0.0;
-    }
-    return (unitPrice * quantity) * (discountPercentage! / 100);
-  }
+  double get subtotal => price * quantity;
 
-  double get subtotal => (unitPrice * quantity) - discountAmount;
-
-  double get totalWeight => product.metadata?['weight'] != null 
-      ? (product.metadata!['weight'] as num).toDouble() * quantity 
+  double get totalWeight => product.metadata?['weight'] != null
+      ? (product.metadata!['weight'] as num).toDouble() * quantity
       : 0.0;
-
-  bool get isEligibleForFreeShipping => subtotal >= 50.0;
-
-  bool get hasPromotion => promotionCode != null && promotionCode!.isNotEmpty;
 
   bool get canIncreaseQuantity => quantity < product.stock;
 
   bool get canDecreaseQuantity => quantity > 1;
 
   CartItem copyWith({
-    String? id,
-    Product? product,
+    String? productId,
+    String? productName,
+    double? price,
+    String? imageUrl,
     int? quantity,
-    double? unitPrice,
-    double? discountPercentage,
-    DateTime? addedAt,
-    String? promotionCode,
+    Product? product,
   }) {
     return CartItem(
-      id: id ?? this.id,
-      product: product ?? this.product,
+      productId: productId ?? this.productId,
+      productName: productName ?? this.productName,
+      price: price ?? this.price,
+      imageUrl: imageUrl ?? this.imageUrl,
       quantity: quantity ?? this.quantity,
-      unitPrice: unitPrice ?? this.unitPrice,
-      discountPercentage: discountPercentage ?? this.discountPercentage,
-      addedAt: addedAt ?? this.addedAt,
-      promotionCode: promotionCode ?? this.promotionCode,
-    );
-  }
-
-  CartItem incrementQuantity([int amount = 1]) {
-    final newQuantity = quantity + amount;
-    if (newQuantity > product.stock) {
-      throw CartItemException(
-        'Cannot exceed available stock. Available: ${product.stock}, requested: $newQuantity',
-      );
-    }
-    return copyWith(quantity: newQuantity);
-  }
-
-  CartItem decrementQuantity([int amount = 1]) {
-    final newQuantity = quantity - amount;
-    if (newQuantity < 1) {
-      throw CartItemException('Quantity cannot be less than 1');
-    }
-    return copyWith(quantity: newQuantity);
-  }
-
-  CartItem applyPromotion(String code, double discountPercent) {
-    return copyWith(
-      promotionCode: code,
-      discountPercentage: discountPercent,
-    );
-  }
-
-  CartItem removePromotion() {
-    return CartItem(
-      id: id,
-      product: product,
-      quantity: quantity,
-      unitPrice: unitPrice,
-      discountPercentage: null,
-      addedAt: addedAt,
-      promotionCode: null,
+      product: product ?? this.product,
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
-      'id': id,
-      'product': product.toJson(),
+      'productId': productId,
+      'productName': productName,
+      'price': price,
+      'imageUrl': imageUrl,
       'quantity': quantity,
-      'unitPrice': unitPrice,
-      'discountPercentage': discountPercentage,
-      'addedAt': addedAt.toIso8601String(),
-      'promotionCode': promotionCode,
+      'product': product.toJson(),
     };
   }
 
   factory CartItem.fromJson(Map<String, dynamic> json) {
+    final productJson = json['product'];
     return CartItem(
-      id: json['id'] as String,
-      product: Product.fromJson(json['product'] as Map<String, dynamic>),
+      productId: json['productId'] as String,
+      productName: json['productName'] as String?,
+      price: json['price'] != null ? (json['price'] as num).toDouble() : null,
+      imageUrl: json['imageUrl'] as String?,
       quantity: json['quantity'] as int,
-      unitPrice: (json['unitPrice'] as num).toDouble(),
-      discountPercentage: json['discountPercentage'] != null
-          ? (json['discountPercentage'] as num).toDouble()
+      product: productJson != null
+          ? Product.fromJson(productJson as Map<String, dynamic>)
           : null,
-      addedAt: DateTime.parse(json['addedAt'] as String),
-      promotionCode: json['promotionCode'] as String?,
     );
   }
 
   @override
   String toString() {
-    return 'CartItem(id: $id, product: ${product.name}, quantity: $quantity, unitPrice: $unitPrice)';
+    return 'CartItem(productId: $productId, productName: $productName, '
+        'quantity: $quantity, price: $price)';
   }
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
-    return other is CartItem && other.id == id;
+    return other is CartItem && other.productId == productId;
   }
 
   @override
-  int get hashCode => id.hashCode;
-}
-
-class CartItemException implements Exception {
-  final String message;
-  const CartItemException(this.message);
-
-  @override
-  String toString() => 'CartItemException: $message';
-}
-
-class CartItemValidator {
-  static ValidationResult validate(CartItem item) {
-    final errors = <String>[];
-
-    if (item.id.isEmpty) {
-      errors.add('Cart item ID cannot be empty');
-    }
-
-    if (item.quantity < 1) {
-      errors.add('Quantity must be at least 1');
-    }
-
-    if (item.quantity > item.product.stock) {
-      errors.add('Quantity exceeds available stock: ${item.product.stock}');
-    }
-
-    if (item.unitPrice < 0) {
-      errors.add('Unit price cannot be negative');
-    }
-
-    if (item.discountPercentage != null) {
-      if (item.discountPercentage! < 0 || item.discountPercentage! > 100) {
-        errors.add('Discount percentage must be between 0 and 100');
-      }
-    }
-
-    return ValidationResult(
-      isValid: errors.isEmpty,
-      errors: errors,
-    );
-  }
-
-  static bool canAddToCart(Product product, int currentQuantity, int amountToAdd) {
-    return (currentQuantity + amountToAdd) <= product.stock;
-  }
-}
-
-class ValidationResult {
-  final bool isValid;
-  final List<String> errors;
-
-  const ValidationResult({
-    required this.isValid,
-    required this.errors,
-  });
-
-  String get errorMessage => errors.join('; ');
+  int get hashCode => productId.hashCode;
 }
