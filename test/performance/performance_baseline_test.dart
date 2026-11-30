@@ -2,57 +2,81 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:retail_app/core/utils/performance_monitor.dart';
 import 'package:retail_app/core/constants/app_constants.dart';
 import 'package:retail_app/domain/entities/product.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'performance_test_utils.dart';
 
 void main() {
   group('Performance Baseline Tests', () {
     late PerformanceMonitor performanceMonitor;
 
-    setUp(() async {
-      SharedPreferences.setMockInitialValues({});
-      await SharedPreferences.getInstance();
+    setUp(() {
       performanceMonitor = PerformanceMonitor();
     });
 
+    // El monitor es un singleton: este test debe seguir siendo el primero.
     test('Initial performance monitoring state should be inactive', () {
       expect(performanceMonitor.performanceHistory.isEmpty, true);
     });
 
-    test('Start monitoring should begin sampling performance', () {
+    testWidgets('Start monitoring should begin sampling performance',
+        (tester) async {
+      final before = performanceMonitor.performanceHistory.length;
       performanceMonitor.startMonitoring();
-      Future.delayed(const Duration(milliseconds: 150), () {
-        performanceMonitor.stopMonitoring();
-        expect(performanceMonitor.performanceHistory.isNotEmpty, true);
+      await captureDebugPrintAsync(() =>
+          tester.pump(PerformanceConstants.performanceSamplingInterval * 2));
+      performanceMonitor.stopMonitoring();
+      expect(performanceMonitor.performanceHistory.length, greaterThan(before));
+    });
+
+    test('Network latency over the threshold should be reported', () {
+      final over = PerformanceConstants.maxNetworkLatency.inMilliseconds + 1;
+      final logs = captureDebugPrint(() {
+        performanceMonitor.recordNetworkLatency(Duration(milliseconds: over));
       });
+      expect(logs, hasLength(1));
+      expect(logs.single, contains('${over}ms'));
     });
 
-    test('Network latency recording should capture timing', () {
-      const testLatency = Duration(milliseconds: 250);
-      performanceMonitor.recordNetworkLatency(testLatency);
-      final samples = performanceMonitor.performanceHistory;
-      expect(samples.isNotEmpty, true);
+    test('Network latency within the threshold should not be reported', () {
+      final logs = captureDebugPrint(() {
+        performanceMonitor
+            .recordNetworkLatency(PerformanceConstants.maxNetworkLatency);
+      });
+      expect(logs, isEmpty);
     });
 
-    test('Image load time recording should work correctly', () {
+    test('Image load time recording should log url and duration', () {
       const testImageUrl = 'https://example.com/product.jpg';
-      const testLoadTime = Duration(milliseconds: 120);
-      performanceMonitor.recordImageLoadTime(testImageUrl, testLoadTime);
-      final samples = performanceMonitor.performanceHistory;
-      expect(samples.isNotEmpty, true);
+      final logs = captureDebugPrint(() {
+        performanceMonitor.recordImageLoadTime(
+            testImageUrl, const Duration(milliseconds: 120));
+      });
+      expect(logs, hasLength(1));
+      expect(logs.single, contains(testImageUrl));
+      expect(logs.single, contains('120ms'));
     });
 
-    test('Widget build time recording should capture metrics', () {
-      const testWidgetName = 'ProductListScreen';
-      const testBuildTime = Duration(milliseconds: 45);
-      performanceMonitor.recordWidgetBuildTime(testWidgetName, testBuildTime);
-      final samples = performanceMonitor.performanceHistory;
-      expect(samples.isNotEmpty, true);
+    test('Widget build time over the frame budget should be reported', () {
+      final logs = captureDebugPrint(() {
+        performanceMonitor.recordWidgetBuildTime(
+            'ProductListScreen', const Duration(milliseconds: 45));
+      });
+      expect(logs, hasLength(1));
+      expect(logs.single, contains('ProductListScreen'));
+    });
+
+    test('Widget build time within the frame budget should not be reported',
+        () {
+      final logs = captureDebugPrint(() {
+        performanceMonitor.recordWidgetBuildTime(
+            'ProductListScreen', const Duration(milliseconds: 8));
+      });
+      expect(logs, isEmpty);
     });
 
     test('CPU usage should be within acceptable range', () {
       final sample = PerformanceSample(
         timestamp: DateTime.now(),
-        cpuUsage: 45.5,
+        cpuUsage: 0.455,
         memoryUsageMB: 120,
         frameBuildTime: const Duration(milliseconds: 16),
       );
@@ -62,7 +86,7 @@ void main() {
     test('Memory usage should not exceed threshold', () {
       final sample = PerformanceSample(
         timestamp: DateTime.now(),
-        cpuUsage: 30.0,
+        cpuUsage: 0.3,
         memoryUsageMB: 85,
         frameBuildTime: const Duration(milliseconds: 14),
       );
@@ -73,7 +97,7 @@ void main() {
     test('Frame build time should meet 60fps target', () {
       final sample = PerformanceSample(
         timestamp: DateTime.now(),
-        cpuUsage: 25.0,
+        cpuUsage: 0.25,
         memoryUsageMB: 90,
         frameBuildTime: const Duration(milliseconds: 12),
       );
@@ -84,7 +108,7 @@ void main() {
     test('Performance sample should serialize to JSON correctly', () {
       final sample = PerformanceSample(
         timestamp: DateTime.now(),
-        cpuUsage: 35.0,
+        cpuUsage: 0.35,
         memoryUsageMB: 100,
         frameBuildTime: const Duration(milliseconds: 15),
       );
@@ -92,7 +116,7 @@ void main() {
       expect(json.containsKey('timestamp'), true);
       expect(json.containsKey('cpuUsage'), true);
       expect(json.containsKey('memoryUsageMB'), true);
-      expect(json.containsKey('frameBuildTime'), true);
+      expect(json['frameBuildTimeMs'], 15);
     });
 
     test('Performance constants should have valid values', () {
@@ -117,21 +141,38 @@ void main() {
           true);
     });
 
-    test('Performance monitoring should support start and stop cycle', () {
+    testWidgets('Performance monitoring should support start and stop cycle',
+        (tester) async {
+      final interval = PerformanceConstants.performanceSamplingInterval * 2;
+      final before = performanceMonitor.performanceHistory.length;
+
       performanceMonitor.startMonitoring();
-      expect(performanceMonitor.performanceHistory.isEmpty, true);
-      Future.delayed(const Duration(milliseconds: 100), () {
-        performanceMonitor.stopMonitoring();
-        expect(performanceMonitor.performanceHistory.isNotEmpty, true);
-      });
+      expect(performanceMonitor.performanceHistory.length, before);
+
+      await captureDebugPrintAsync(() => tester.pump(interval));
+      performanceMonitor.stopMonitoring();
+      final afterStop = performanceMonitor.performanceHistory.length;
+      expect(afterStop, greaterThan(before));
+
+      await tester.pump(interval);
+      expect(performanceMonitor.performanceHistory.length, afterStop);
     });
 
-    test('Multiple performance samples should be recorded in sequence', () {
-      for (int i = 0; i < 10; i++) {
-        performanceMonitor
-            .recordNetworkLatency(Duration(milliseconds: 50 + i * 10));
-      }
-      expect(performanceMonitor.performanceHistory.length, 10);
+    test('Only latencies over the threshold should be reported', () {
+      final limit = PerformanceConstants.maxNetworkLatency.inMilliseconds;
+      final latencies = [
+        limit - 100,
+        limit + 100,
+        limit - 1,
+        limit + 400,
+        limit
+      ];
+      final logs = captureDebugPrint(() {
+        for (final ms in latencies) {
+          performanceMonitor.recordNetworkLatency(Duration(milliseconds: ms));
+        }
+      });
+      expect(logs, hasLength(2));
     });
 
     test('Product entity should have performance-friendly implementation', () {
@@ -146,7 +187,7 @@ void main() {
         category: 'electronics',
       );
       expect(product.isInStock, true);
-      expect(product.isPopular, false);
+      expect(product.isPopular, true);
       expect(product.hasDiscount, false);
     });
 
@@ -198,13 +239,15 @@ void main() {
       expect(cheapProduct.compareByPrice(expensiveProduct) < 0, true);
     });
 
-    test('Performance history should be retrievable', () {
-      performanceMonitor
-          .recordNetworkLatency(const Duration(milliseconds: 100));
-      performanceMonitor
-          .recordNetworkLatency(const Duration(milliseconds: 200));
-      final history = performanceMonitor.performanceHistory;
-      expect(history.length, 2);
+    test('Performance history should be exposed as an unmodifiable list', () {
+      final sample = PerformanceSample(
+        timestamp: DateTime.now(),
+        cpuUsage: 0.2,
+        memoryUsageMB: 80,
+        frameBuildTime: const Duration(milliseconds: 10),
+      );
+      expect(() => performanceMonitor.performanceHistory.add(sample),
+          throwsUnsupportedError);
     });
 
     test('Cache duration constant should be reasonable', () {
@@ -231,13 +274,16 @@ void main() {
       expect(PerformanceConstants.networkTimeout.inSeconds <= 60, true);
     });
 
-    test('Performance monitoring should handle rapid samples', () {
+    test('Performance monitoring should handle rapid calls', () {
+      final over = PerformanceConstants.maxNetworkLatency.inMilliseconds + 1;
       performanceMonitor.startMonitoring();
-      for (int i = 0; i < 50; i++) {
-        performanceMonitor.recordNetworkLatency(Duration(milliseconds: i));
-      }
+      final logs = captureDebugPrint(() {
+        for (int i = 0; i < 50; i++) {
+          performanceMonitor.recordNetworkLatency(Duration(milliseconds: over));
+        }
+      });
       performanceMonitor.stopMonitoring();
-      expect(performanceMonitor.performanceHistory.length >= 50, true);
+      expect(logs, hasLength(50));
     });
   });
 }

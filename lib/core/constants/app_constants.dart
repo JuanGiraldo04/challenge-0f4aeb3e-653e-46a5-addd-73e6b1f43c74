@@ -27,7 +27,7 @@ class PerformanceConstants {
   // Umbrales para alertas de rendimiento
   static const double warningCpuUsage = 0.6;
   static const int warningMemoryUsageMB = 150;
-  static const Duration warningFrameBuildTime = Duration(milliseconds: 33);
+  static const Duration warningFrameBuildTime = Duration(milliseconds: 12);
 
   // Configuración para monitoreo de rendimiento
   static const bool enablePerformanceMonitoring = kDebugMode;

@@ -4,6 +4,7 @@ import 'package:retail_app/core/constants/app_constants.dart';
 import 'package:retail_app/domain/entities/product.dart';
 import 'package:retail_app/data/models/product_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'performance_test_utils.dart';
 
 void main() {
   group('Memory Usage Tests', () {
@@ -102,15 +103,17 @@ void main() {
           true);
     });
 
-    test('Memory usage should be tracked in performance samples', () {
+    testWidgets('Memory usage should be tracked in performance samples',
+        (tester) async {
       performanceMonitor.startMonitoring();
-      Future.delayed(const Duration(milliseconds: 100), () {
-        performanceMonitor.stopMonitoring();
-        final samples = performanceMonitor.performanceHistory;
-        for (final sample in samples) {
-          expect(sample.memoryUsageMB > 0, true);
-        }
-      });
+      await captureDebugPrintAsync(() =>
+          tester.pump(PerformanceConstants.performanceSamplingInterval * 3));
+      performanceMonitor.stopMonitoring();
+      final samples = performanceMonitor.performanceHistory;
+      expect(samples, isNotEmpty);
+      for (final sample in samples) {
+        expect(sample.memoryUsageMB > 0, true);
+      }
     });
 
     test('Large product list should not cause memory overflow', () {
@@ -240,24 +243,24 @@ void main() {
       expect(memoryAfter <= PerformanceConstants.maxMemoryUsageMB * 2, true);
     });
 
-    test('Performance history size limit should prevent memory growth', () {
-      for (int i = 0;
-          i < PerformanceConstants.maxPerformanceHistorySize + 100;
-          i++) {
-        performanceMonitor.recordNetworkLatency(Duration(milliseconds: i));
-      }
-      expect(
-          performanceMonitor.performanceHistory.length <=
-              PerformanceConstants.maxPerformanceHistorySize + 50,
-          true);
+    testWidgets('Performance history size limit should prevent memory growth',
+        (tester) async {
+      const max = PerformanceConstants.maxPerformanceHistorySize;
+      performanceMonitor.startMonitoring();
+      await captureDebugPrintAsync(() => tester
+          .pump(PerformanceConstants.performanceSamplingInterval * (max + 20)));
+      performanceMonitor.stopMonitoring();
+      expect(performanceMonitor.performanceHistory.length, max);
     });
 
     test('Memory usage during monitoring should stay within bounds', () {
       performanceMonitor.startMonitoring();
-      for (int i = 0; i < 100; i++) {
-        performanceMonitor.recordWidgetBuildTime(
-            'Widget$i', Duration(milliseconds: i));
-      }
+      captureDebugPrint(() {
+        for (int i = 0; i < 100; i++) {
+          performanceMonitor.recordWidgetBuildTime(
+              'Widget$i', Duration(milliseconds: i));
+        }
+      });
       final memoryDuringMonitoring = _getCurrentMemoryUsage();
       performanceMonitor.stopMonitoring();
       expect(

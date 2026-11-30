@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:retail_app/core/utils/performance_monitor.dart';
 import 'package:retail_app/core/constants/app_constants.dart';
 import 'package:retail_app/domain/entities/product.dart';
+import 'performance_test_utils.dart';
 
 void main() {
   group('Rendering Performance Tests', () {
@@ -24,14 +25,18 @@ void main() {
       expect(frameTime.inMilliseconds <= 8, true);
     });
 
-    test('Widget build time recording should capture metrics', () {
-      performanceMonitor.recordWidgetBuildTime(
-          'ProductCard', const Duration(milliseconds: 12));
-      performanceMonitor.recordWidgetBuildTime(
-          'ProductList', const Duration(milliseconds: 25));
-      performanceMonitor.recordWidgetBuildTime(
-          'CartItem', const Duration(milliseconds: 8));
-      expect(performanceMonitor.performanceHistory.isNotEmpty, true);
+    test('Widget build time recording should only report builds over budget',
+        () {
+      final logs = captureDebugPrint(() {
+        performanceMonitor.recordWidgetBuildTime(
+            'ProductCard', const Duration(milliseconds: 12));
+        performanceMonitor.recordWidgetBuildTime(
+            'ProductList', const Duration(milliseconds: 25));
+        performanceMonitor.recordWidgetBuildTime(
+            'CartItem', const Duration(milliseconds: 8));
+      });
+      expect(logs, hasLength(1));
+      expect(logs.single, contains('ProductList'));
     });
 
     test('Warning frame build time should be lower than max', () {
@@ -136,10 +141,12 @@ void main() {
         const Duration(milliseconds: 80),
         const Duration(milliseconds: 200),
       ];
-      for (final loadTime in imageLoadTimes) {
-        performanceMonitor.recordImageLoadTime('url', loadTime);
-      }
-      expect(performanceMonitor.performanceHistory.isNotEmpty, true);
+      final logs = captureDebugPrint(() {
+        for (final loadTime in imageLoadTimes) {
+          performanceMonitor.recordImageLoadTime('url', loadTime);
+        }
+      });
+      expect(logs, hasLength(imageLoadTimes.length));
     });
 
     test('Caching should improve subsequent render times', () {
@@ -167,16 +174,23 @@ void main() {
       expect(UiConstants.surfaceColor, isNotNull);
     });
 
-    test('Performance monitoring should capture rendering metrics', () {
+    testWidgets('Performance monitoring should capture rendering metrics',
+        (tester) async {
+      final before = performanceMonitor.performanceHistory.length;
       performanceMonitor.startMonitoring();
-      performanceMonitor.recordWidgetBuildTime(
-          'HomeScreen', const Duration(milliseconds: 20));
-      performanceMonitor.recordWidgetBuildTime(
-          'ProductDetail', const Duration(milliseconds: 15));
-      performanceMonitor.recordWidgetBuildTime(
-          'CartScreen', const Duration(milliseconds: 18));
+      final logs = captureDebugPrint(() {
+        performanceMonitor.recordWidgetBuildTime(
+            'HomeScreen', const Duration(milliseconds: 20));
+        performanceMonitor.recordWidgetBuildTime(
+            'ProductDetail', const Duration(milliseconds: 15));
+        performanceMonitor.recordWidgetBuildTime(
+            'CartScreen', const Duration(milliseconds: 18));
+      });
+      await captureDebugPrintAsync(() =>
+          tester.pump(PerformanceConstants.performanceSamplingInterval * 2));
       performanceMonitor.stopMonitoring();
-      expect(performanceMonitor.performanceHistory.isNotEmpty, true);
+      expect(logs, hasLength(2));
+      expect(performanceMonitor.performanceHistory.length, greaterThan(before));
     });
 
     test('Frame time consistency should be maintained', () {
@@ -231,8 +245,8 @@ void main() {
                 description: 'D$i',
                 price: i.toDouble(),
                 imageUrl: 'u$i',
-                stock: i,
-                rating: 4.0,
+                stock: i + 1,
+                rating: 3.0,
                 category: 'c',
               ));
       for (final product in products) {
