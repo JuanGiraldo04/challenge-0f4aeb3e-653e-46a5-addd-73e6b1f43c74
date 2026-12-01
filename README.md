@@ -143,24 +143,57 @@ flutter run --profile
 
 DevTools se abre con la URL que imprime la terminal. Las mediciones de abajo se hicieron en un Android físico, en profile y con los trackers de widgets desactivados (inflan los tiempos). Para el arranque se usó `--trace-startup`.
 
-## Resultados
+## Fase 1: Problemas detectados
 
-Cada cambio salió de una medición en DevTools. Lo que no se pudo medir en el dispositivo se indica.
+Mediciones en un Android físico, modo profile, con DevTools (Performance, Memory) y `--trace-startup`. Un frame cuenta como jank si pasa de 16,7 ms. En una corrida inicial en debug con los trackers de widgets activos apareció un frame de UI de unos 600 ms; era un artefacto de ese modo y no se usó.
 
-| Area | Problema | Cambio | Antes | Despues |
-|---|---|---|---|---|
-| Inicio | `SharedPreferences.getInstance()` con `await` en `main` | Se resuelve de forma perezosa, fuera del primer frame | `timeAfterFrameworkInit` 180 ms | 32 ms |
-| Scroll | Imágenes decodificándose al entrar en pantalla (`cacheExtent` de 5 px), spinner animado y fades largos en cada card | `cacheExtent` de 800, placeholder estático, fades de 120 ms | 5 frames rojos de Raster (21 a 37 ms) en scroll rápido | Sin frames rojos |
-| Transicion | Fade y slide de pantalla completa en Android | `ZoomPageTransitionsBuilder` | Frames rojos de Raster al entrar y al volver (hasta 96 ms) | Mejoró, sin cifras registradas |
-| Red | La lista descargaba todos los campos y las cards la imagen completa | `select` en la consulta y thumbnails en la lista | Lista 30,6 KB, imagen 38 a 63 KB | Lista 10,7 KB, thumbnail 7 a 10 KB (medido con curl) |
-| CPU | Una excepción por card en cada build y rebuild de todas las cards al cambiar el carrito | `indexWhere` y `Selector` por producto | Sin medición propia | Sin medición propia |
-| Energia | `Timer` periódico del monitor con métricas simuladas | Solo corre en debug | Despertaba cada segundo | No corre en profile ni release |
+| Area | Síntoma medido | Impacto en el usuario | Causa probable |
+|---|---|---|---|
+| Inicio | `timeAfterFrameworkInit` de 180 ms y `timeToFirstFrame` de 340 ms | La primera pantalla tarda en aparecer | `main` espera `SharedPreferences.getInstance()` (84 ms) antes de `runApp`, y la primera pantalla no lo necesita |
+| Scroll | Con scroll rápido, 5 frames de Raster entre 21 y 37 ms (frames 85, 86, 87, 90 y 107); con scroll lento ninguno. Coinciden con la entrada de imágenes nuevas | Tirones al desplazarse rápido | `cacheExtent` de 5 px, así que nada se prepara fuera de pantalla y las imágenes se decodifican al entrar en viewport. Además, un spinner animado por card y fades de 500 ms de entrada y 1000 ms de salida |
+| Transición | Al abrir un detalle, 6 frames de Raster entre 21 y 96 ms; jank también al volver y, con menos frames, al re-entrar | La navegación lista a detalle se siente brusca | `FadeUpwardsPageTransitionsBuilder` compone la pantalla completa en cada frame. Es una hipótesis: no se aisló contra la imagen grande del detalle |
+| Red | Lista de 20 productos: 30,6 KB. Imágenes de card: 38 a 63 KB | Más datos y más decodificación por card | La consulta trae todos los campos (reviews, dimensions, meta) y la card usa `images[0]` en lugar del thumbnail. Medido con `curl`, no en el dispositivo |
+| CPU | Sin medición propia | Trabajo de más en cada build de card | `getQuantityForProduct` lanza y captura una excepción por cada card que no está en el carrito, y cada card escucha todo el `CartViewModel` con `Consumer`. Hallado leyendo el código |
+| Energía | Sin medición de batería | Despierta la CPU sin necesidad | `PerformanceMonitor` programa un `Timer` cada segundo con métricas simuladas (fórmulas sobre el reloj) |
+| Almacenamiento | Sin medición | Escritura extra en disco por cada refresh | `last_cache_update` se escribe dos veces con tipos distintos (`int` en el repositorio, `String` en el data source) |
+| Memoria | Heap de Dart de unos 10 MB, plano en la ventana medida, con 20 productos | Ninguno | No se encontró fuga |
+| Primer frame | Raster de 57 a 153 ms según la corrida | Un tirón al abrir la app | Calentamiento del motor (shaders y primer render). No es código de la app |
 
-Memoria: no se encontró fuga. El heap de Dart se mantuvo en unos 10 MB sin tendencia creciente en la ventana medida, con 20 productos cargados.
+## Fase 2: Optimizaciones
+
+| Area | Cambio | Archivos |
+|---|---|---|
+| Inicio | `main` ya no espera `SharedPreferences`: pasa un `Future` a los repositorios, que lo resuelven al acceder a disco. El carrito se carga de disco en su primera operación | `main.dart`, `cart_repository_impl.dart`, `local_cache_datasource.dart` |
+| Scroll | `cacheExtent` de 800, placeholder estático, fades de 120 ms de entrada y 0 de salida, y se quitó el `Stopwatch` del `build` de la card | `app_constants.dart`, `product_card.dart` |
+| Transición | `ZoomPageTransitionsBuilder` en Android | `app_theme.dart` |
+| Red | Parámetro `select` en la consulta, thumbnail como `imageUrl` en la lista y la imagen completa solo en el detalle | `product_remote_datasource.dart`, `product_detail_screen.dart` |
+| CPU | `indexWhere` en lugar de `firstWhere` con excepción, y un `Selector` por producto en el botón de carrito | `cart_viewmodel.dart`, `product_viewmodel.dart`, `product_card.dart` |
+| Energía | El monitor solo corre en debug (`kDebugMode`) | `app_constants.dart`, `performance_monitor.dart` |
+| Almacenamiento | El data source es el único que escribe `last_cache_update`; el repositorio valida con `isCacheValid` | `product_repository_impl.dart` |
+
+Los cambios de scroll se aplicaron juntos, así que la mejora no se atribuye a uno solo.
+
+## Fase 3: Validación
+
+Misma metodología que en la Fase 1: profile, dispositivo físico y sin trackers.
+
+| Area | Antes | Después |
+|---|---|---|
+| Inicio | `timeAfterFrameworkInit` 180 ms, `timeToFirstFrame` 340 ms | 32 ms y 192 ms |
+| Scroll | 5 frames rojos de Raster (21 a 37 ms) en scroll rápido | Sin frames rojos, en arranque en frío y en caliente |
+| Transición | 6 frames rojos de Raster al entrar (hasta 96 ms) | Mejoró según la medición en el dispositivo; no se registraron las cifras |
+| Red | Lista 30,6 KB; imagen 38 a 63 KB | Lista 10,7 KB; thumbnail 7 a 10 KB (con `curl`) |
+| CPU | Sin medición | Sin medición |
+| Energía | Timer cada segundo | No corre en profile ni release; sin medición de batería |
+| Almacenamiento | Dos escrituras de la misma clave | Una; sin medición |
+
+`flutter analyze` pasa sin issues y los 66 tests de `test/performance` pasan.
 
 ## Pendiente
 
-- El primer frame sigue con un Raster alto (entre 57 y 153 ms según la corrida). Es el calentamiento del motor, no código de la app.
+- El Raster del primer frame sigue alto. Es el calentamiento del motor.
+- El carrito no tiene acceso desde la UI, y la búsqueda y los filtros son marcadores sin implementar.
+
 ---
 
 *Reto generado automaticamente por Challenge Generator - Pragma*
